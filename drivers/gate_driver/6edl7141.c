@@ -23,6 +23,7 @@ struct edl7141_drv_config {
 	struct spi_dt_spec spi;
 	struct gpio_dt_spec en_gpio;
 	struct gpio_dt_spec fault_gpio; /* optional */
+	struct edl7141_cfg hw_cfg;      /* register values from DTS */
 };
 
 struct edl7141_drv_data {
@@ -334,7 +335,7 @@ static int edl7141_device_init(const struct device *dev)
 		LOG_DBG("nFAULT interrupt enabled");
 	}
 
-	return 0;
+	return edl7141_init(dev, &cfg->hw_cfg);
 }
 
 /* ---------- DT instance expansion ---------- */
@@ -352,6 +353,22 @@ static int edl7141_device_init(const struct device *dev)
 				SPI_OP_MODE_MASTER | SPI_MODE_CPHA, 0), \
 		.en_gpio    = GPIO_DT_SPEC_INST_GET(n, en_gpios), \
 		.fault_gpio = EDL7141_FAULT_GPIO_INIT(n), \
+		.hw_cfg = { \
+			.supply_cfg      = DT_INST_PROP(n, supply_cfg), \
+			.adc_cfg         = DT_INST_PROP(n, adc_cfg), \
+			.pwm_cfg         = DT_INST_PROP(n, pwm_cfg), \
+			.sensor_cfg      = DT_INST_PROP(n, sensor_cfg), \
+			.wd_cfg          = DT_INST_PROP(n, wd_cfg), \
+			.wd_cfg2         = DT_INST_PROP(n, wd_cfg2), \
+			.idrive_cfg      = DT_INST_PROP(n, idrive_cfg), \
+			.idrive_pre_cfg  = DT_INST_PROP(n, idrive_pre_cfg), \
+			.tdrive_src_cfg  = DT_INST_PROP(n, tdrive_src_cfg), \
+			.tdrive_sink_cfg = DT_INST_PROP(n, tdrive_sink_cfg), \
+			.dt_cfg          = DT_INST_PROP(n, dt_cfg), \
+			.cp_cfg          = DT_INST_PROP(n, cp_cfg), \
+			.csamp_cfg       = DT_INST_PROP(n, csamp_cfg), \
+			.csamp_cfg2      = DT_INST_PROP(n, csamp_cfg2), \
+		}, \
 	}; \
 	DEVICE_DT_INST_DEFINE(n, edl7141_device_init, NULL, \
 			      &edl7141_data_##n, &edl7141_config_##n, \
