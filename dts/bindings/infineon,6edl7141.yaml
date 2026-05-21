@@ -1,0 +1,22 @@
+description: Infineon MOTIX 6EDL7141 three-phase gate driver
+
+compatible: "infineon,6edl7141"
+
+include: spi-device.yaml
+
+properties:
+  en-gpios:
+    type: phandle-array
+    required: true
+    description: |
+      EN_DRV GPIO. Assert high to enable gate drive outputs.
+      Example: en-gpios = <&gpioa 3 GPIO_ACTIVE_HIGH>;
+
+  fault-gpios:
+    type: phandle-array
+    required: false
+    description: |
+      nFAULT GPIO (active-low). When asserted, the chip has a fault.
+      If provided, the driver installs a falling-edge interrupt that
+      defers a FAULT_ST read to the system workqueue.
+      Example: fault-gpios = <&gpiob 4 GPIO_ACTIVE_LOW>;

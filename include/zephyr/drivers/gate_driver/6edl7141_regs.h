@@ -1,0 +1,332 @@
+/*
+ * Copyright (c) 2026 YI JIN <jinyi_2001@foxmail.com>
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Infineon MOTIX 6EDL7141 register map.
+ * Ported from Infineon mtb-example-xmc-6edl7141-trapezoidal-1-shunt
+ * (02_Lib_6EDL7141/6EDL7141.h), Apache-2.0 re-licensed with permission.
+ */
+
+#ifndef ZEPHYR_INCLUDE_DRIVERS_GATE_DRIVER_6EDL7141_REGS_H_
+#define ZEPHYR_INCLUDE_DRIVERS_GATE_DRIVER_6EDL7141_REGS_H_
+
+#include <zephyr/sys/util.h>
+
+/* ---- Register addresses ---- */
+
+/* Status registers (read-only, 0x00-0x07) */
+#define EDL7141_REG_FAULT_ST        0x00
+#define EDL7141_REG_TEMP_ST         0x01
+#define EDL7141_REG_SUPPLY_ST       0x02
+#define EDL7141_REG_FUNCT_ST        0x03
+#define EDL7141_REG_OTP_ST          0x04
+#define EDL7141_REG_ADC_ST          0x05
+#define EDL7141_REG_CP_ST           0x06
+#define EDL7141_REG_DEVICE_ID       0x07
+
+#define EDL7141_ST_ADDR_MIN         0x00
+#define EDL7141_ST_ADDR_MAX         0x07
+
+/* Config registers (read-write, 0x10-0x1F) */
+#define EDL7141_REG_FAULTS_CLR      0x10
+#define EDL7141_REG_SUPPLY_CFG      0x11
+#define EDL7141_REG_ADC_CFG         0x12
+#define EDL7141_REG_PWM_CFG         0x13
+#define EDL7141_REG_SENSOR_CFG      0x14
+#define EDL7141_REG_WD_CFG          0x15
+#define EDL7141_REG_WD_CFG2         0x16
+#define EDL7141_REG_IDRIVE_CFG      0x17
+#define EDL7141_REG_IDRIVE_PRE_CFG  0x18
+#define EDL7141_REG_TDRIVE_SRC_CFG  0x19
+#define EDL7141_REG_TDRIVE_SINK_CFG 0x1A
+#define EDL7141_REG_DT_CFG          0x1B
+#define EDL7141_REG_CP_CFG          0x1C
+#define EDL7141_REG_CSAMP_CFG       0x1D
+#define EDL7141_REG_CSAMP_CFG2      0x1E
+#define EDL7141_REG_OTP_PROG        0x1F
+
+#define EDL7141_CFG_ADDR_MIN        0x10
+#define EDL7141_CFG_ADDR_MAX        0x1F
+
+/* Total shadow table size (indices 0x00-0x1F) */
+#define EDL7141_REG_TABLE_SIZE      0x20
+
+/* ---- FAULT_ST (0x00) ---- */
+#define EDL7141_FAULT_ST_CS_OCP_Msk     GENMASK(2, 0)
+#define EDL7141_FAULT_ST_CS_OCP_Pos     0
+#define EDL7141_FAULT_ST_CP_FLT         BIT(3)
+#define EDL7141_FAULT_ST_DVDD_OCP       BIT(4)
+#define EDL7141_FAULT_ST_DVDD_UV        BIT(5)
+#define EDL7141_FAULT_ST_DVDD_OV        BIT(6)
+#define EDL7141_FAULT_ST_BK_OCP         BIT(7)
+#define EDL7141_FAULT_ST_OTS            BIT(8)
+#define EDL7141_FAULT_ST_OTW            BIT(9)
+#define EDL7141_FAULT_ST_RLOCK          BIT(10)
+#define EDL7141_FAULT_ST_WD             BIT(11)
+#define EDL7141_FAULT_ST_OTP            BIT(12)
+#define EDL7141_FAULT_ST_ANY_Msk        GENMASK(12, 0)
+
+/* ---- TEMP_ST (0x01) ---- */
+#define EDL7141_TEMP_ST_TEMP_VAL_Msk    GENMASK(6, 0)
+#define EDL7141_TEMP_ST_TEMP_VAL_Pos    0
+
+/* ---- SUPPLY_ST (0x02) ---- */
+#define EDL7141_SUPPLY_ST_VCCLS_UV      BIT(0)
+#define EDL7141_SUPPLY_ST_VCCHS_UV      BIT(1)
+#define EDL7141_SUPPLY_ST_DVDD_UV       BIT(2)
+#define EDL7141_SUPPLY_ST_DVDD_OV       BIT(3)
+#define EDL7141_SUPPLY_ST_VDDB_UV       BIT(4)
+#define EDL7141_SUPPLY_ST_VDDB_OV       BIT(5)
+#define EDL7141_SUPPLY_ST_PVDD_Msk      GENMASK(12, 6)
+#define EDL7141_SUPPLY_ST_PVDD_Pos      6
+
+/* ---- FAULTS_CLR (0x10) ---- */
+#define EDL7141_FAULTS_CLR_CLR_FLTS     BIT(0)
+#define EDL7141_FAULTS_CLR_CLR_LATCH    BIT(1)
+
+/* ---- SUPPLY_CFG (0x11) ---- */
+#define EDL7141_SUPPLY_CFG_PVCC_SETPT_Pos       0
+#define EDL7141_SUPPLY_CFG_PVCC_SETPT_Msk       GENMASK(1, 0)
+#define EDL7141_PVCC_12V    0U
+#define EDL7141_PVCC_15V    1U
+#define EDL7141_PVCC_10V    2U
+#define EDL7141_PVCC_7V     3U
+
+#define EDL7141_SUPPLY_CFG_CS_REF_CFG_Pos        2
+#define EDL7141_SUPPLY_CFG_CS_REF_CFG_Msk        GENMASK(3, 2)
+#define EDL7141_VREF_DVDD_1_2   0U
+#define EDL7141_VREF_DVDD_5_12  1U
+#define EDL7141_VREF_DVDD_1_3   2U
+#define EDL7141_VREF_DVDD_1_4   3U
+
+#define EDL7141_SUPPLY_CFG_DVDD_OCP_CFG_Pos      4
+#define EDL7141_SUPPLY_CFG_DVDD_OCP_CFG_Msk      GENMASK(5, 4)
+#define EDL7141_OCP_THR_450 0U
+#define EDL7141_OCP_THR_300 1U
+#define EDL7141_OCP_THR_150 2U
+#define EDL7141_OCP_THR_50  3U
+
+#define EDL7141_SUPPLY_CFG_DVDD_SFTSTRT_Pos      6
+#define EDL7141_SUPPLY_CFG_DVDD_SFTSTRT_Msk      GENMASK(9, 6)
+
+#define EDL7141_SUPPLY_CFG_DVDD_SETPT_Pos        10
+#define EDL7141_SUPPLY_CFG_DVDD_SETPT_Msk        GENMASK(11, 10)
+#define EDL7141_DVDD_VSENSE 0U
+#define EDL7141_DVDD_3_3    2U
+#define EDL7141_DVDD_5      3U
+
+#define EDL7141_SUPPLY_CFG_BK_FREQ_Pos           12
+#define EDL7141_SUPPLY_CFG_BK_FREQ_Msk           BIT(12)
+#define EDL7141_BK_FREQ_500K    0U
+#define EDL7141_BK_FREQ_1M      1U
+
+#define EDL7141_SUPPLY_CFG_DVDD_TON_DELAY_Pos    13
+#define EDL7141_SUPPLY_CFG_DVDD_TON_DELAY_Msk    GENMASK(14, 13)
+
+#define EDL7141_SUPPLY_CFG_CP_PRECHARGE_EN_Pos   15
+#define EDL7141_SUPPLY_CFG_CP_PRECHARGE_EN_Msk   BIT(15)
+
+/* ---- PWM_CFG (0x13) ---- */
+#define EDL7141_PWM_CFG_PWM_MODE_Pos        0
+#define EDL7141_PWM_CFG_PWM_MODE_Msk        GENMASK(2, 0)
+#define EDL7141_PWM_MODE_6          0U
+#define EDL7141_PWM_MODE_3          1U
+#define EDL7141_PWM_MODE_1          2U
+#define EDL7141_PWM_MODE_1HALL      3U
+
+#define EDL7141_PWM_CFG_FREEW_CFG_Pos       3
+#define EDL7141_PWM_CFG_FREEW_CFG_Msk       BIT(3)
+#define EDL7141_FREEW_ACTIVE        0U
+#define EDL7141_FREEW_DIODE         1U
+
+#define EDL7141_PWM_CFG_BRAKE_CFG_Pos       4
+#define EDL7141_PWM_CFG_BRAKE_CFG_Msk       GENMASK(5, 4)
+#define EDL7141_BRAKE_LOW           0U
+#define EDL7141_BRAKE_HIGH          1U
+#define EDL7141_BRAKE_HIGHZ         2U
+#define EDL7141_BRAKE_HIGH_LOW      3U
+
+#define EDL7141_PWM_CFG_RECIRC_Pos          6
+#define EDL7141_PWM_CFG_RECIRC_Msk          BIT(6)
+
+/* ---- SENSOR_CFG (0x14) ---- */
+#define EDL7141_SENSOR_CFG_HALL_DEGLITCH_Pos    0
+#define EDL7141_SENSOR_CFG_HALL_DEGLITCH_Msk    GENMASK(3, 0)
+#define EDL7141_HALL_DEGLITCH_0ns       0U
+#define EDL7141_HALL_DEGLITCH_640ns     1U
+#define EDL7141_HALL_DEGLITCH_1280ns    2U
+#define EDL7141_HALL_DEGLITCH_1920ns    3U
+
+#define EDL7141_SENSOR_CFG_OTS_DIS_Pos      4
+#define EDL7141_SENSOR_CFG_OTS_DIS_Msk      BIT(4)
+#define EDL7141_OTS_EN  0U
+#define EDL7141_OTS_DIS 1U
+
+#define EDL7141_SENSOR_CFG_CS_TMODE_Pos     5
+#define EDL7141_SENSOR_CFG_CS_TMODE_Msk     GENMASK(6, 5)
+#define EDL7141_CS_ACTIVE_GLx_H     0U
+#define EDL7141_CS_ACTIVE_GHx_H     1U
+#define EDL7141_CS_ACTIVE_ALWAYS    2U
+
+/* ---- WD_CFG (0x15) ---- */
+#define EDL7141_WD_CFG_WD_EN_Pos        0
+#define EDL7141_WD_CFG_WD_EN_Msk        BIT(0)
+#define EDL7141_WD_DIS  0U
+#define EDL7141_WD_EN   1U
+
+#define EDL7141_WD_CFG_WD_INSEL_Pos     1
+#define EDL7141_WD_CFG_WD_INSEL_Msk     GENMASK(3, 1)
+#define EDL7141_WDIN_DRV    0U
+#define EDL7141_WDIN_DVDD   2U
+#define EDL7141_WDIN_CPUMP  3U
+#define EDL7141_WDIN_RDREG  4U
+
+#define EDL7141_WD_CFG_WD_FLTCFG_Pos    4
+#define EDL7141_WD_CFG_WD_FLTCFG_Msk    BIT(4)
+
+#define EDL7141_WD_CFG_WD_TIMER_T_Pos   5
+#define EDL7141_WD_CFG_WD_TIMER_T_Msk   GENMASK(14, 5)
+
+/* ---- IDRIVE_CFG (0x17) ---- */
+#define EDL7141_IDRIVE_CFG_IHS_SRC_Pos      0
+#define EDL7141_IDRIVE_CFG_IHS_SRC_Msk      GENMASK(3, 0)
+#define EDL7141_IDRIVE_CFG_IHS_SINK_Pos     4
+#define EDL7141_IDRIVE_CFG_IHS_SINK_Msk     GENMASK(7, 4)
+#define EDL7141_IDRIVE_CFG_ILS_SRC_Pos      8
+#define EDL7141_IDRIVE_CFG_ILS_SRC_Msk      GENMASK(11, 8)
+#define EDL7141_IDRIVE_CFG_ILS_SINK_Pos     12
+#define EDL7141_IDRIVE_CFG_ILS_SINK_Msk     GENMASK(15, 12)
+/* Gate drive current values (mA) */
+#define EDL7141_IDRIVE_10mA     0U
+#define EDL7141_IDRIVE_20mA     1U
+#define EDL7141_IDRIVE_30mA     2U
+#define EDL7141_IDRIVE_40mA     3U
+#define EDL7141_IDRIVE_50mA     4U
+#define EDL7141_IDRIVE_70mA     5U
+#define EDL7141_IDRIVE_100mA    6U
+#define EDL7141_IDRIVE_150mA    7U
+#define EDL7141_IDRIVE_200mA    8U
+#define EDL7141_IDRIVE_250mA    9U
+#define EDL7141_IDRIVE_300mA    10U
+#define EDL7141_IDRIVE_400mA    11U
+#define EDL7141_IDRIVE_500mA    12U
+#define EDL7141_IDRIVE_600mA    13U
+#define EDL7141_IDRIVE_700mA    14U
+#define EDL7141_IDRIVE_1000mA   15U
+
+/* ---- IDRIVE_PRE_CFG (0x18) ---- */
+#define EDL7141_IDRIVE_PRE_CFG_I_PRE_SRC_Pos   0
+#define EDL7141_IDRIVE_PRE_CFG_I_PRE_SRC_Msk   GENMASK(3, 0)
+#define EDL7141_IDRIVE_PRE_CFG_I_PRE_SINK_Pos  4
+#define EDL7141_IDRIVE_PRE_CFG_I_PRE_SINK_Msk  GENMASK(7, 4)
+#define EDL7141_IDRIVE_PRE_CFG_I_PRE_EN_Pos    8
+#define EDL7141_IDRIVE_PRE_CFG_I_PRE_EN_Msk    BIT(8)
+#define EDL7141_PRE_100mA   0U
+#define EDL7141_PRE_200mA   1U
+#define EDL7141_PRE_300mA   2U
+#define EDL7141_PRE_500mA   3U
+#define EDL7141_PRE_700mA   4U
+#define EDL7141_PRE_1000mA  5U
+
+/* ---- TDRIVE_SRC_CFG (0x19) / TDRIVE_SINK_CFG (0x1A) ---- */
+#define EDL7141_TDRIVE_SRC_TDRIVE1_Pos  0
+#define EDL7141_TDRIVE_SRC_TDRIVE1_Msk  GENMASK(7, 0)
+#define EDL7141_TDRIVE_SRC_TDRIVE2_Pos  8
+#define EDL7141_TDRIVE_SRC_TDRIVE2_Msk  GENMASK(15, 8)
+#define EDL7141_TDRIVE_SINK_TDRIVE3_Pos 0
+#define EDL7141_TDRIVE_SINK_TDRIVE3_Msk GENMASK(7, 0)
+#define EDL7141_TDRIVE_SINK_TDRIVE4_Pos 8
+#define EDL7141_TDRIVE_SINK_TDRIVE4_Msk GENMASK(15, 8)
+/* tdrive = value * 20ns + 20ns */
+#define EDL7141_TDRIVE_NS(ns) (((ns) / 20U) - 1U)
+
+/* ---- DT_CFG (0x1B) ---- */
+#define EDL7141_DT_CFG_DT_RISE_Pos  0
+#define EDL7141_DT_CFG_DT_RISE_Msk  GENMASK(7, 0)
+#define EDL7141_DT_CFG_DT_FALL_Pos  8
+#define EDL7141_DT_CFG_DT_FALL_Msk  GENMASK(15, 8)
+/* deadtime = value * 20ns + 20ns */
+#define EDL7141_DT_NS(ns) (((ns) / 20U) - 1U)
+
+/* ---- CP_CFG (0x1C) ---- */
+#define EDL7141_CP_CFG_CP_CLK_CFG_Pos       0
+#define EDL7141_CP_CFG_CP_CLK_CFG_Msk       GENMASK(1, 0)
+#define EDL7141_CP_CLK_781K     0U
+#define EDL7141_CP_CLK_1562K    1U
+#define EDL7141_CP_CLK_3125K    2U
+#define EDL7141_CP_CLK_781K_2   3U
+
+#define EDL7141_CP_CFG_CP_CLK_SS_DIS_Pos    2
+#define EDL7141_CP_CFG_CP_CLK_SS_DIS_Msk    BIT(2)
+
+/* ---- CSAMP_CFG (0x1D) ---- */
+#define EDL7141_CSAMP_CFG_CS_GAIN_Pos       0
+#define EDL7141_CSAMP_CFG_CS_GAIN_Msk       GENMASK(2, 0)
+#define EDL7141_CS_GAIN_5V      0U
+#define EDL7141_CS_GAIN_7V      1U
+#define EDL7141_CS_GAIN_10V     2U
+#define EDL7141_CS_GAIN_12V     3U
+#define EDL7141_CS_GAIN_15V     4U
+#define EDL7141_CS_GAIN_20V     5U
+
+#define EDL7141_CSAMP_CFG_CS_GAIN_ANA_Pos   3
+#define EDL7141_CSAMP_CFG_CS_GAIN_ANA_Msk   BIT(3)
+#define EDL7141_CS_GAIN_PROG_DIG    0U
+#define EDL7141_CS_GAIN_PROG_ANA    1U
+
+#define EDL7141_CSAMP_CFG_CS_EN_Pos         4
+#define EDL7141_CSAMP_CFG_CS_EN_Msk         GENMASK(6, 4)
+
+#define EDL7141_CSAMP_CFG_CS_BLANK_Pos      7
+#define EDL7141_CSAMP_CFG_CS_BLANK_Msk      GENMASK(10, 7)
+
+#define EDL7141_CSAMP_CFG_CS_EN_DCCAL_Pos   11
+#define EDL7141_CSAMP_CFG_CS_EN_DCCAL_Msk   BIT(11)
+
+#define EDL7141_CSAMP_CFG_CS_OCP_DEGLITCH_Pos   12
+#define EDL7141_CSAMP_CFG_CS_OCP_DEGLITCH_Msk   GENMASK(13, 12)
+#define EDL7141_CS_DEGLITCH_1us     0U
+#define EDL7141_CS_DEGLITCH_2us     1U
+#define EDL7141_CS_DEGLITCH_4us     2U
+#define EDL7141_CS_DEGLITCH_8us     3U
+
+#define EDL7141_CSAMP_CFG_CS_OCPFLT_CFG_Pos 14
+#define EDL7141_CSAMP_CFG_CS_OCPFLT_CFG_Msk GENMASK(15, 14)
+#define EDL7141_OCP_FLT_TRIG_NONE  0U
+#define EDL7141_OCP_FLT_TRIG_HS    1U
+#define EDL7141_OCP_FLT_TRIG_LS    2U
+#define EDL7141_OCP_FLT_TRIG_BOTH  3U
+
+/* ---- CSAMP_CFG2 (0x1E) ---- */
+#define EDL7141_CSAMP_CFG2_CS_OCP_PTHR_Pos  0
+#define EDL7141_CSAMP_CFG2_CS_OCP_PTHR_Msk  GENMASK(3, 0)
+#define EDL7141_CSAMP_CFG2_CS_OCP_NTHR_Pos  4
+#define EDL7141_CSAMP_CFG2_CS_OCP_NTHR_Msk  GENMASK(7, 4)
+#define EDL7141_CSAMP_CFG2_CS_OCP_LATCH_Pos 8
+#define EDL7141_CSAMP_CFG2_CS_OCP_LATCH_Msk BIT(8)
+#define EDL7141_CSAMP_CFG2_CS_MODE_Pos      9
+#define EDL7141_CSAMP_CFG2_CS_MODE_Msk      BIT(9)
+#define EDL7141_CS_MODE_LOWSIDE_AMP 0U
+#define EDL7141_CS_MODE_SHUNT_RES   1U
+#define EDL7141_CSAMP_CFG2_CS_OCP_BRAKE_Pos 10
+#define EDL7141_CSAMP_CFG2_CS_TRUNC_DIS_Pos 11
+#define EDL7141_CSAMP_CFG2_VREF_INSEL_Pos   12
+#define EDL7141_CSAMP_CFG2_CS_NEG_OCP_DIS_Pos 13
+#define EDL7141_CSAMP_CFG2_CS_AZ_CFG_Pos    14
+#define EDL7141_CSAMP_CFG2_CS_AZ_CFG_Msk    GENMASK(15, 14)
+#define EDL7141_CS_AUTOZERO_INT     0U
+#define EDL7141_CS_AUTOZERO_EXT     1U
+#define EDL7141_CS_AUTOZERO_DIS     2U
+
+/* ---- OTP_PROG (0x1F) ---- */
+#define EDL7141_OTP_PROG_OTP_PROG_Pos   0
+#define EDL7141_OTP_PROG_USER_ID_Pos    1
+#define EDL7141_OTP_PROG_USER_ID_Msk    GENMASK(4, 1)
+/* Magic written to USER_ID at init; if it reads back different, chip was reset */
+#define EDL7141_OTP_USER_ID_MAGIC       0xFU
+
+/* ---- SPI frame helpers ---- */
+#define EDL7141_SPI_READ(addr)          ((addr) & 0x7FU)
+#define EDL7141_SPI_WRITE(addr)         (0x80U | (addr))
+
+#endif /* ZEPHYR_INCLUDE_DRIVERS_GATE_DRIVER_6EDL7141_REGS_H_ */

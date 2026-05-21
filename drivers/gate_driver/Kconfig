@@ -1,0 +1,28 @@
+config 6EDL7141
+	bool "Infineon MOTIX 6EDL7141 gate driver"
+	default y
+	depends on DT_HAS_INFINEON_6EDL7141_ENABLED
+	depends on SPI
+	depends on GPIO
+	help
+	  Enable driver for the Infineon MOTIX 6EDL7141 three-phase
+	  gate driver IC, communicating over SPI.
+
+if 6EDL7141
+
+config 6EDL7141_INIT_PRIORITY
+	int "Init priority"
+	default 90
+	help
+	  Device initialization priority. Must be higher than SPI and GPIO
+	  bus drivers.
+
+config 6EDL7141_LOG_LEVEL
+	int "Log level"
+	default 3
+	range 0 4
+	help
+	  Sets log level for the 6EDL7141 driver.
+	  0=OFF, 1=ERR, 2=WRN, 3=INF, 4=DBG
+
+endif # 6EDL7141
