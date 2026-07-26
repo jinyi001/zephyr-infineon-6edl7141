@@ -6,7 +6,9 @@ config 6EDL7141
 	depends on GPIO
 	help
 	  Enable driver for the Infineon MOTIX 6EDL7141 three-phase
-	  gate driver IC, communicating over SPI.
+	  gate driver IC, communicating over SPI. Device initialization only
+	  prepares SPI/GPIO and optional fault detection, and leaves EN_DRV
+	  inactive. Probe, configuration, and enable are explicit API calls.
 
 if 6EDL7141
 

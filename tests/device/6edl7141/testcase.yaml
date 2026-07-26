@@ -1,0 +1,10 @@
+tests:
+  drivers.gate_driver.6edl7141.safe_lifecycle:
+    tags:
+      - drivers
+      - gate_driver
+      - 6edl7141
+      - safety
+    harness: ztest
+    platform_allow:
+      - native_sim/native/64

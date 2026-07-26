@@ -1,0 +1,12 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+
+&spi0 {
+	edl7141: gate-driver@0 {
+		compatible = "infineon,6edl7141";
+		reg = <0>;
+		spi-max-frequency = <1000000>;
+		spi-cpha;
+		en-gpios = <&gpio0 5 GPIO_ACTIVE_HIGH>;
+		fault-gpios = <&gpio0 6 GPIO_ACTIVE_LOW>;
+	};
+};

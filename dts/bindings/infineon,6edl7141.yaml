@@ -1,5 +1,9 @@
 description: Infineon MOTIX 6EDL7141 three-phase gate driver
 
+# Device initialization only prepares the bus, GPIO, and optional fault
+# interrupt. Register configuration and EN_DRV assertion are explicit API
+# operations; initialization never enables the gate driver.
+
 compatible: "infineon,6edl7141"
 
 include: spi-device.yaml
@@ -20,98 +24,3 @@ properties:
       If provided, the driver installs a falling-edge interrupt that
       defers a FAULT_ST read to the system workqueue.
       Example: fault-gpios = <&gpiob 4 GPIO_ACTIVE_LOW>;
-
-  # --- Hardware configuration registers ---
-  # Build values with field macros from
-  # <zephyr/dt-bindings/gate_driver/6edl7141.h>.
-  # Example: supply-cfg = <(EDL7141_PVCC_12V << EDL7141_SUPPLY_CFG_PVCC_SETPT_Pos) | ...>;
-
-  supply-cfg:
-    type: int
-    required: false
-    default: 0
-    description: SUPPLY_CFG register (0x11) — PVCC setpoint, CS reference, DVDD settings.
-
-  adc-cfg:
-    type: int
-    required: false
-    default: 0
-    description: ADC_CFG register (0x12).
-
-  pwm-cfg:
-    type: int
-    required: false
-    default: 0
-    description: PWM_CFG register (0x13) — PWM mode, freewheeling, brake config.
-
-  sensor-cfg:
-    type: int
-    required: false
-    default: 0
-    description: SENSOR_CFG register (0x14) — Hall deglitch, OTS enable.
-
-  wd-cfg:
-    type: int
-    required: false
-    default: 0
-    description: WD_CFG register (0x15) — watchdog enable and timing.
-
-  wd-cfg2:
-    type: int
-    required: false
-    default: 0
-    description: WD_CFG2 register (0x16).
-
-  idrive-cfg:
-    type: int
-    required: false
-    default: 0
-    description: IDRIVE_CFG register (0x17) — high/low-side source/sink gate drive currents.
-
-  idrive-pre-cfg:
-    type: int
-    required: false
-    default: 0
-    description: IDRIVE_PRE_CFG register (0x18) — pre-charge gate drive currents.
-
-  tdrive-src-cfg:
-    type: int
-    required: false
-    default: 0
-    description: |
-      TDRIVE_SRC_CFG register (0x19) — source-side gate drive timing.
-      Use EDL7141_TDRIVE_NS(ns) macro for TDRIVE1/TDRIVE2 fields.
-
-  tdrive-sink-cfg:
-    type: int
-    required: false
-    default: 0
-    description: |
-      TDRIVE_SINK_CFG register (0x1A) — sink-side gate drive timing.
-      Use EDL7141_TDRIVE_NS(ns) macro for TDRIVE3/TDRIVE4 fields.
-
-  dt-cfg:
-    type: int
-    required: false
-    default: 0
-    description: |
-      DT_CFG register (0x1B) — dead-time for rising and falling edges.
-      Use EDL7141_DT_NS(ns) macro for DT_RISE/DT_FALL fields.
-
-  cp-cfg:
-    type: int
-    required: false
-    default: 0
-    description: CP_CFG register (0x1C) — charge pump clock frequency.
-
-  csamp-cfg:
-    type: int
-    required: false
-    default: 0
-    description: CSAMP_CFG register (0x1D) — current sense gain, channel enable, OCP deglitch.
-
-  csamp-cfg2:
-    type: int
-    required: false
-    default: 0
-    description: CSAMP_CFG2 register (0x1E) — current sense mode, OCP thresholds, auto-zero.

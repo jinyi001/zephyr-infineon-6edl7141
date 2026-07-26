@@ -24,6 +24,7 @@
 #define EDL7141_REG_ADC_ST          0x05
 #define EDL7141_REG_CP_ST           0x06
 #define EDL7141_REG_DEVICE_ID       0x07
+#define EDL7141_DEVICE_ID_EXPECTED  0x0006U
 
 #define EDL7141_ST_ADDR_MIN         0x00
 #define EDL7141_ST_ADDR_MAX         0x07
@@ -76,6 +77,8 @@
 /* SUPPLY_ST (0x02) */
 #define EDL7141_SUPPLY_ST_VCCLS_UV      BIT(0)
 #define EDL7141_SUPPLY_ST_VCCHS_UV      BIT(1)
+#define EDL7141_SUPPLY_ST_VCCLS_READY   EDL7141_SUPPLY_ST_VCCLS_UV
+#define EDL7141_SUPPLY_ST_VCCHS_READY   EDL7141_SUPPLY_ST_VCCHS_UV
 #define EDL7141_SUPPLY_ST_DVDD_UV       BIT(2)
 #define EDL7141_SUPPLY_ST_DVDD_OV       BIT(3)
 #define EDL7141_SUPPLY_ST_VDDB_UV       BIT(4)
@@ -159,8 +162,6 @@
 #define EDL7141_OTP_PROG_OTP_PROG_Pos   0
 #define EDL7141_OTP_PROG_USER_ID_Pos    1
 #define EDL7141_OTP_PROG_USER_ID_Msk    GENMASK(4, 1)
-/* Magic written to USER_ID at init; different value means chip was reset */
-#define EDL7141_OTP_USER_ID_MAGIC       0xFU
 
 /* ---- SPI frame helpers ---- */
 #define EDL7141_SPI_READ(addr)          ((addr) & 0x7FU)

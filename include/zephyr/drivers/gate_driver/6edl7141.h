@@ -10,6 +10,7 @@
 
 #include <stdint.h>
 #include <zephyr/device.h>
+#include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
 
 #ifdef __cplusplus
@@ -17,11 +18,11 @@ extern "C" {
 #endif
 
 /**
- * @brief Configuration registers to write during edl7141_init().
+ * @brief Configuration registers to write during edl7141_configure().
  *
  * Caller fills in each field using the EDL7141_* constants from
- * 6edl7141_regs.h.  Status registers (0x00-0x07) and FAULTS_CLR / OTP_PROG
- * are not included here — the driver manages those itself.
+ * 6edl7141_regs.h. Status registers (0x00-0x07), FAULTS_CLR, and OTP_PROG
+ * are not included here. The driver never writes OTP_PROG.
  */
 struct edl7141_cfg {
 	uint16_t supply_cfg;
@@ -52,34 +53,55 @@ struct edl7141_cfg {
 #define EDL7141_CB_FAULT_RLOCK          BIT(10)
 #define EDL7141_CB_FAULT_WD             BIT(11)
 #define EDL7141_CB_FAULT_OTP            BIT(12)
-/** Pseudo-fault: chip unexpected reset detected via OTP USER_ID magic. */
-#define EDL7141_CB_FAULT_CHIP_RESET     BIT(15)
-
 typedef void (*edl7141_fault_cb_t)(const struct device *dev,
 				   uint16_t fault_flags,
 				   void *user_data);
 
 /**
- * @brief Initialize the 6EDL7141 and write configuration registers.
+ * @brief Probe the 6EDL7141 without enabling the gate driver.
  *
  * Sequence:
- *   1. Assert EN_DRV low.
- *   2. Write all cfg registers (SUPPLY_CFG … CSAMP_CFG2).
- *   3. Clear faults (FAULTS_CLR).
- *   4. Write OTP_PROG USER_ID magic for reset-detection.
- *   5. De-assert EN_DRV high.
- *   6. Read FAULT_ST and return -EIO if any latching fault remains.
+ *   1. Keep EN_DRV low.
+ *   2. Read and validate DEVICE_ID (0x0006).
+ *   3. Read FAULT_ST and reject a reported device fault.
  *
- * @param dev   Device handle (obtained via DEVICE_DT_GET).
- * @param cfg   Desired configuration register values.
- * @return 0 on success, negative errno on failure.
+ * No configuration register is written by this operation.
+ *
+ * @param dev Device handle (obtained via DEVICE_DT_GET).
+ * @return 0 on success, negative errno on failure. EN_DRV is left low.
  */
-int edl7141_init(const struct device *dev, const struct edl7141_cfg *cfg);
+int edl7141_probe(const struct device *dev);
 
 /**
- * @brief Assert EN_DRV (enable gate drive outputs).
+ * @brief Write and verify the volatile 6EDL7141 configuration.
+ *
+ * A successful edl7141_probe() is required first. EN_DRV must be low; the
+ * driver rejects configuration while the gate driver is enabled. Every
+ * configuration register write is followed by a read-back comparison.
+ * OTP_PROG is never part of this operation.
+ *
+ * @param dev Device handle (obtained via DEVICE_DT_GET).
+ * @param cfg Desired volatile configuration register values.
+ * @return 0 on success, negative errno on failure. EN_DRV is left low.
  */
-int edl7141_enable(const struct device *dev);
+int edl7141_configure(const struct device *dev,
+			      const struct edl7141_cfg *cfg);
+
+/**
+ * @brief Explicitly assert EN_DRV (enable gate drive outputs).
+ *
+ * This operation does not start a PWM peripheral. A successful probe and
+ * configure are required first. The call is synchronous and must be made
+ * from thread context. It keeps EN_DRV high only after both charge-pump
+ * supply UVLO status bits report ready and FAULT_ST is clear. The timeout
+ * must be selected for the board's PVDD, PVCC, and charge-pump capacitors;
+ * the datasheet quotes up to 250 us (PVDD >= 10 V) or 1 ms (PVDD < 10 V)
+ * under its stated test conditions.
+ *
+ * On timeout, SPI error, or a reported fault, EN_DRV is driven low before
+ * the error is returned.
+ */
+int edl7141_enable(const struct device *dev, k_timeout_t timeout);
 
 /**
  * @brief De-assert EN_DRV (disable gate drive outputs).
@@ -92,7 +114,10 @@ int edl7141_disable(const struct device *dev);
 int edl7141_read_reg(const struct device *dev, uint8_t addr, uint16_t *val);
 
 /**
- * @brief Write a single register to the device.
+ * @brief Write a single volatile register to the device.
+ *
+ * Writes to EDL7141_REG_OTP_PROG are always rejected with -EPERM. Callers
+ * must keep EN_DRV low before issuing raw configuration writes.
  */
 int edl7141_write_reg(const struct device *dev, uint8_t addr, uint16_t val);
 
@@ -106,34 +131,48 @@ int edl7141_write_reg(const struct device *dev, uint8_t addr, uint16_t val);
 int edl7141_fault_get(const struct device *dev, uint16_t *fault_st);
 
 /**
- * @brief Clear fault latches (writes FAULTS_CLR = CLR_FLTS | CLR_LATCH).
+ * @brief Clear fault latches while EN_DRV is low.
+ *
+ * Writes FAULTS_CLR = CLR_FLTS | CLR_LATCH, verifies FAULT_ST is clear, and
+ * releases the driver's software fault latch only after that verification.
+ * The operation is rejected while enabled and never writes OTP_PROG.
  */
 int edl7141_fault_clear(const struct device *dev);
 
 /**
  * @brief Register a fault callback.
  *
- * Called from edl7141_update() when a fault is detected, or immediately
- * from the nFAULT GPIO ISR if the fault GPIO is configured.
+ * Called from edl7141_update() in the caller's thread context when a fault is
+ * detected, or from the system workqueue after the nFAULT GPIO interrupt if
+ * the fault GPIO is configured. The callback is never called in the GPIO ISR
+ * itself. The driver disables EN_DRV and latches the software fault before
+ * calling it. This driver cannot guarantee CPU-independent inverter
+ * shutdown; the device's own protection and the product's TMU/eTMR or
+ * power-stage hardware path provide that guarantee.
  */
 void edl7141_fault_cb_register(const struct device *dev,
 				edl7141_fault_cb_t cb, void *user_data);
 
 /**
- * @brief Periodic update — call every ~1 ms.
+ * @brief Periodic update — call every ~1 ms from thread context.
  *
  * - Reads FAULT_ST; invokes fault callback if non-zero.
  * - Round-robins through remaining status registers (0x01-0x07).
- * - Detects unexpected chip reset via OTP USER_ID magic.
+ * - Does not access OTP_PROG.
  *
- * Safe to call from a k_timer callback or a low-priority thread.
+ * This performs synchronous SPI and GPIO operations and is not ISR-safe.
+ * In particular, it must not be called from a k_timer expiry callback.
+ * Schedule a k_work item from a timer callback and call this function from
+ * the workqueue thread instead. The function returns -EWOULDBLOCK without
+ * touching the bus when called from ISR context.
  */
-void edl7141_update(const struct device *dev);
+int edl7141_update(const struct device *dev);
 
 /**
  * @brief Read the cached shadow copy of a register (no SPI traffic).
  *
- * Valid after edl7141_init() for config registers and after at least
+ * Valid after edl7141_probe() for status registers, after
+ * edl7141_configure() for config registers, and after at least
  * one edl7141_update() cycle for each status register.
  */
 uint16_t edl7141_shadow_read(const struct device *dev, uint8_t addr);
