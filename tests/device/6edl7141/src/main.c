@@ -16,31 +16,99 @@
 
 static const struct device *const dut = DEVICE_DT_GET(DUT_NODE);
 static const struct gpio_dt_spec en_gpio = GPIO_DT_SPEC_GET(DUT_NODE, en_gpios);
+static const struct gpio_dt_spec fault_gpio =
+	GPIO_DT_SPEC_GET(DUT_NODE, fault_gpios);
 static int timer_update_ret;
+static int timer_typed_ret;
+static unsigned int fault_callback_count;
+static uint16_t fault_callback_flags;
+
+static void test_fault_callback(const struct device *dev, uint16_t flags,
+					void *user_data)
+{
+	ARG_UNUSED(dev);
+	ARG_UNUSED(user_data);
+	fault_callback_count++;
+	fault_callback_flags = flags;
+}
+
+static const struct edl7141_deadtime_cfg test_deadtime = {
+	.rise_ns = 520U,
+	.fall_ns = 520U,
+};
+
+static const struct edl7141_gate_drive_cfg test_gate_drive = {
+	.hs_source_ma = 200U,
+	.hs_sink_ma = 200U,
+	.ls_source_ma = 200U,
+	.ls_sink_ma = 200U,
+	.precharge_enabled = true,
+	.precharge_source_ma = 200U,
+	.precharge_sink_ma = 200U,
+	.tdrive1_ns = 100U,
+	.tdrive2_ns = 100U,
+	.tdrive3_ns = 100U,
+	.tdrive4_ns = 100U,
+};
+
+static const struct edl7141_pwm_cfg test_pwm = {
+	.mode = EDL7141_PWM_MODE_6_PWM,
+	.freewheel = EDL7141_FREEWHEEL_ACTIVE,
+	.brake = EDL7141_BRAKE_HIGH_Z,
+	.alternate_recirculation = false,
+};
+
+static const struct edl7141_current_sense_cfg test_current_sense = {
+	.gain_vv = EDL7141_CS_GAIN_VV_20,
+	.enabled_channels = EDL7141_CS_CHANNEL_MASK,
+	.mode = EDL7141_CS_MODE_SHUNT,
+	.blanking_ns = 100U,
+	.ocp_positive_mv = 200U,
+	.ocp_negative_mv = 200U,
+	.ocp_deglitch_us = 4U,
+	.trigger = EDL7141_OCP_TRIGGER_COUNT_16,
+	.ocp_latch = true,
+	.ocp_brake = false,
+	.pwm_truncation = false,
+	.negative_ocp = true,
+	.autozero = EDL7141_CS_AUTOZERO_INTERNAL,
+	.timing_mode = EDL7141_CS_TIMING_LOW_SWITCH_HIGH,
+	.external_reference = false,
+};
+
+static const struct edl7141_watchdog_cfg test_watchdog = {
+	.general_enabled = true,
+	.input = EDL7141_WATCHDOG_INPUT_STATUS_READ,
+	.timeout_us = 1000U,
+	.fault_to_nfault = true,
+	.brake_on_fault = false,
+	.latch = true,
+};
 
 static void update_timer_expiry(struct k_timer *timer)
 {
 	ARG_UNUSED(timer);
 	timer_update_ret = edl7141_update(dut);
+	timer_typed_ret = edl7141_set_deadtime(dut, &test_deadtime);
 }
 
 K_TIMER_DEFINE(update_timer, update_timer_expiry, NULL);
 
 static const struct edl7141_cfg test_cfg = {
-	.supply_cfg = 0x1111,
-	.adc_cfg = 0x2222,
-	.pwm_cfg = 0x3333,
-	.sensor_cfg = 0x4444,
-	.wd_cfg = 0x5555,
-	.wd_cfg2 = 0x6666,
-	.idrive_cfg = 0x7777,
-	.idrive_pre_cfg = 0x8888,
-	.tdrive_src_cfg = 0x9999,
-	.tdrive_sink_cfg = 0xAAAA,
-	.dt_cfg = 0xBBBB,
-	.cp_cfg = 0xCCCC,
-	.csamp_cfg = 0xDDDD,
-	.csamp_cfg2 = 0xEEEE,
+	.supply_cfg = 0xFFFF,
+	.adc_cfg = 0x00F5,
+	.pwm_cfg = 0x0078,
+	.sensor_cfg = 0x001F,
+	.wd_cfg = 0x0039,
+	.wd_cfg2 = 0x0FFF,
+	.idrive_cfg = 0xFFFF,
+	.idrive_pre_cfg = 0x01FF,
+	.tdrive_src_cfg = 0xFFFF,
+	.tdrive_sink_cfg = 0xFFFF,
+	.dt_cfg = 0x0505,
+	.cp_cfg = 0x0007,
+	.csamp_cfg = 0xFFFF,
+	.csamp_cfg2 = 0xFFFF,
 };
 
 static void reset_for_api_test(void)
@@ -51,10 +119,129 @@ static void reset_for_api_test(void)
 		      "EN_DRV was not low after reset");
 }
 
+ZTEST(edl7141, test_datasheet_encodings)
+{
+	zassert_equal(EDL7141_IDRIVE_60mA, 5);
+	zassert_equal(EDL7141_IDRIVE_125mA, 8);
+	zassert_equal(EDL7141_IDRIVE_500mA, 15);
+	zassert_equal(EDL7141_PRE_60mA, 5);
+	zassert_equal(EDL7141_PRE_500mA, 15);
+
+	zassert_equal(EDL7141_TDRIVE1_3_NS(0U), 0U);
+	zassert_equal(EDL7141_TDRIVE1_3_NS(50U), 1U);
+	zassert_equal(EDL7141_TDRIVE1_3_NS(2590U), 255U);
+	zassert_equal(EDL7141_TDRIVE2_4_NS(2550U), 255U);
+	zassert_equal(EDL7141_DT_NS(120U), 0U);
+	zassert_equal(EDL7141_DT_NS(520U), 5U);
+	zassert_equal(EDL7141_DT_NS(12040U), EDL7141_DT_MAX_CODE);
+
+	zassert_equal(EDL7141_CP_CLK_781K, 0);
+	zassert_equal(EDL7141_CP_CLK_390K, 1);
+	zassert_equal(EDL7141_CP_CLK_195K, 2);
+	zassert_equal(EDL7141_CP_CLK_1M562K, 3);
+	zassert_equal(EDL7141_CS_GAIN_4VV, 0);
+	zassert_equal(EDL7141_CS_GAIN_64VV, 7);
+	zassert_equal(EDL7141_CS_GAIN_VV_4, 4);
+	zassert_equal(EDL7141_CS_GAIN_VV_20, 20);
+	zassert_equal(EDL7141_CS_GAIN_VV_64, 64);
+	zassert_equal(EDL7141_CS_DEGLITCH_0us, 0);
+	zassert_equal(EDL7141_CS_DEGLITCH_8us, 3);
+	zassert_equal(EDL7141_OCP_FLT_COUNT_8, 0);
+	zassert_equal(EDL7141_OCP_FLT_NONE, 3);
+	zassert_equal(EDL7141_CS_MODE_SHUNT_RES, 0);
+	zassert_equal(EDL7141_CS_MODE_RDSON, 1);
+	zassert_equal(EDL7141_CS_AUTOZERO_INT, 0);
+	zassert_equal(EDL7141_CS_AUTOZERO_DIS, 1);
+	zassert_equal(EDL7141_CS_AUTOZERO_EXT, 2);
+	zassert_equal(EDL7141_CS_AUTOZERO_EXT_CPGATE, 3);
+}
+
+ZTEST(edl7141, test_zz_nfault_isr_trip_and_deferred_fault_read)
+{
+	bool latched;
+	int transport_error;
+	int ret;
+
+	zassert_true(device_is_ready(dut), "6EDL7141 device is not ready");
+	zassert_true(device_is_ready(fault_gpio.port), "nFAULT GPIO is not ready");
+	reset_for_api_test();
+	zassert_ok(edl7141_probe(dut), "probe before nFAULT test failed");
+	zassert_ok(edl7141_configure(dut, &test_cfg),
+		   "configure before nFAULT test failed");
+
+	fault_callback_count = 0U;
+	fault_callback_flags = 0U;
+	edl7141_fault_cb_register(dut, test_fault_callback, NULL);
+	/* Start high so the active-low nFAULT transition is a falling edge. */
+	zassert_ok(gpio_emul_input_set(fault_gpio.port, fault_gpio.pin, 1));
+	edl7141_test_emul_set_fault_status(EDL7141_FAULT_ST_WD);
+
+	/* Two edges before the workqueue runs must coalesce into one work item. */
+	zassert_ok(gpio_emul_input_set(fault_gpio.port, fault_gpio.pin, 0));
+	zassert_ok(gpio_emul_input_set(fault_gpio.port, fault_gpio.pin, 1));
+	zassert_ok(gpio_emul_input_set(fault_gpio.port, fault_gpio.pin, 0));
+	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
+		      "nFAULT ISR did not force EN_DRV low immediately");
+	zassert_ok(edl7141_fault_latched_get(dut, &latched));
+	zassert_true(latched, "nFAULT ISR did not latch the fault");
+	zassert_equal(fault_callback_count, 0U,
+		      "nFAULT callback ran inside the GPIO ISR");
+
+	k_sleep(K_MSEC(2));
+	zassert_equal(fault_callback_count, 1U,
+		      "coalesced nFAULT work did not callback exactly once");
+	zassert_equal(fault_callback_flags, EDL7141_FAULT_ST_WD,
+		      "deferred FAULT_ST bits were not reported");
+	zassert_ok(edl7141_fault_transport_error_get(dut, &transport_error));
+	zassert_equal(transport_error, 0,
+		      "successful nFAULT read left a transport error");
+
+	/* The software latch blocks re-enable until an explicit clear verifies 0. */
+	ret = edl7141_enable(dut, K_MSEC(1));
+	zassert_equal(ret, -EIO, "latched nFAULT allowed EN_DRV re-enable");
+	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
+		      "latched nFAULT re-enable raised EN_DRV");
+	edl7141_test_emul_set_fault_status(0U);
+	zassert_ok(edl7141_fault_clear(dut), "nFAULT clear failed");
+	zassert_ok(edl7141_fault_latched_get(dut, &latched));
+	zassert_false(latched, "fault clear did not release the software latch");
+
+	/* A deferred SPI error remains latched and is surfaced as unresolved. */
+	reset_for_api_test();
+	zassert_ok(edl7141_probe(dut), "probe before nFAULT transport test failed");
+	zassert_ok(edl7141_configure(dut, &test_cfg),
+		   "configure before nFAULT transport test failed");
+	fault_callback_count = 0U;
+	fault_callback_flags = 0U;
+	edl7141_test_emul_fail_next(-EBUSY);
+	zassert_ok(gpio_emul_input_set(fault_gpio.port, fault_gpio.pin, 1));
+	zassert_ok(gpio_emul_input_set(fault_gpio.port, fault_gpio.pin, 0));
+	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
+		      "transport-error nFAULT did not force EN_DRV low");
+	k_sleep(K_MSEC(2));
+	zassert_equal(fault_callback_count, 1U,
+		      "transport-error nFAULT did not notify once");
+	zassert_equal(fault_callback_flags, EDL7141_CB_FAULT_UNRESOLVED,
+		      "transport-error nFAULT was not marked unresolved");
+	zassert_ok(edl7141_fault_transport_error_get(dut, &transport_error));
+	zassert_equal(transport_error, -EBUSY,
+		      "nFAULT transport error was not retained");
+	edl7141_test_emul_set_fault_status(0U);
+	zassert_ok(edl7141_fault_clear(dut),
+		   "transport-error nFAULT could not be cleared safely");
+	edl7141_test_emul_reset();
+	zassert_ok(edl7141_disable(dut), "nFAULT test cleanup did not disable EN_DRV");
+	zassert_ok(gpio_emul_input_set(fault_gpio.port, fault_gpio.pin, 1));
+	zassert_ok(edl7141_buck_set_frequency(dut, EDL7141_BK_FREQ_1M),
+		   "nFAULT test cleanup did not restore automatic init traffic");
+}
+
 ZTEST(edl7141, test_safe_lifecycle)
 {
 	int ret;
 	unsigned int transfers_before;
+	uint16_t csamp_shadow;
+	struct edl7141_cfg invalid_cfg;
 
 	zassert_true(device_is_ready(dut), "6EDL7141 device is not ready");
 
@@ -87,7 +274,185 @@ ZTEST(edl7141, test_safe_lifecycle)
 	zassert_equal(edl7141_test_emul_read_count(), 2,
 		      "probe did not read DEVICE_ID and FAULT_ST");
 	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
-		      "probe raised EN_DRV");
+			      "probe raised EN_DRV");
+
+	/* The DTS gain is cached and applied explicitly after probe. */
+	zassert_equal(DT_PROP(DUT_NODE, current_sense_gain_vv), 20,
+			      "unexpected test DTS current-sense gain");
+	ret = edl7141_apply_dt_current_sense_gain(dut);
+	zassert_ok(ret, "DTS current-sense gain apply failed");
+	csamp_shadow = edl7141_shadow_read(dut, EDL7141_REG_CSAMP_CFG);
+	zassert_equal(FIELD_GET(EDL7141_CSAMP_CFG_CS_GAIN_Msk, csamp_shadow),
+			      EDL7141_CS_GAIN_20VV,
+			      "DTS current-sense gain code was not applied");
+	zassert_equal(csamp_shadow & EDL7141_CSAMP_CFG_CS_GAIN_ANA_Msk, 0,
+			      "DTS gain did not select digital programming");
+
+	/* The complete typed DTS path validates every P0 group before applying
+	 * read-modify-write updates. It must configure the device while EN_DRV is
+	 * still low and make the explicit enable precondition true only after all
+	 * groups succeed. */
+	reset_for_api_test();
+	zassert_ok(edl7141_probe(dut), "probe before typed DTS apply failed");
+	ret = edl7141_apply_dt_config(dut);
+	zassert_equal(ret, 0, "complete typed DTS configuration failed: %d", ret);
+	zassert_equal(edl7141_test_emul_write_count(), 11,
+		      "typed DTS configuration wrote an unexpected number of registers");
+	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
+		      "typed DTS configuration raised EN_DRV");
+	zassert_equal(edl7141_shadow_read(dut, EDL7141_REG_DT_CFG), 0x0505,
+		      "typed dead-time encoding is incorrect");
+	zassert_equal(edl7141_shadow_read(dut, EDL7141_REG_IDRIVE_CFG), 0xBBBB,
+		      "typed gate-current encoding is incorrect");
+	zassert_equal(edl7141_shadow_read(dut, EDL7141_REG_IDRIVE_PRE_CFG), 0x01BB,
+		      "typed pre-charge encoding is incorrect");
+	zassert_equal(edl7141_shadow_read(dut, EDL7141_REG_TDRIVE_SRC_CFG), 0x0A06,
+		      "typed source TDRIVE encoding is incorrect");
+	zassert_equal(edl7141_shadow_read(dut, EDL7141_REG_TDRIVE_SINK_CFG), 0x0A06,
+		      "typed sink TDRIVE encoding is incorrect");
+	zassert_equal(edl7141_shadow_read(dut, EDL7141_REG_PWM_CFG), 0x0020,
+		      "typed PWM encoding is incorrect");
+	zassert_equal(edl7141_shadow_read(dut, EDL7141_REG_CSAMP_CFG), 0x6174,
+		      "typed CSAMP_CFG encoding is incorrect");
+	zassert_equal(edl7141_shadow_read(dut, EDL7141_REG_CSAMP_CFG2), 0x0933,
+		      "typed CSAMP_CFG2 encoding is incorrect");
+	zassert_equal(edl7141_shadow_read(dut, EDL7141_REG_WD_CFG), 0x0139,
+		      "typed watchdog encoding is incorrect");
+	zassert_equal(edl7141_shadow_read(dut, EDL7141_REG_WD_CFG2), 0x0002,
+		      "typed watchdog latch encoding is incorrect");
+
+	struct edl7141_status status = { 0 };
+	ret = edl7141_status_get(dut, &status);
+	zassert_ok(ret, "structured status read failed");
+	zassert_equal(status.device_id, EDL7141_DEVICE_ID_EXPECTED,
+		      "structured status returned wrong DEVICE_ID");
+	zassert_equal(status.fault_st, 0,
+		      "structured status returned an unexpected fault");
+	zassert_false(status.en_drv, "structured status reported EN_DRV high");
+	zassert_false(status.fault_latched, "structured status reported a fault latch");
+
+	struct edl7141_fault_snapshot snapshot = { 0 };
+	ret = edl7141_fault_snapshot_get(dut, &snapshot);
+	zassert_ok(ret, "structured fault snapshot read failed");
+	zassert_equal(snapshot.raw, 0, "fault snapshot was not clear");
+	zassert_false(snapshot.latched, "clear fault snapshot was latched");
+
+	/* Invalid physical values and illegal policy combinations are rejected
+	 * before touching SPI. */
+	reset_for_api_test();
+	zassert_ok(edl7141_probe(dut), "probe before typed validation test failed");
+	transfers_before = edl7141_test_emul_transfer_count();
+	const struct edl7141_deadtime_cfg invalid_deadtime = {
+		.rise_ns = 121U,
+		.fall_ns = 520U,
+	};
+	ret = edl7141_set_deadtime(dut, &invalid_deadtime);
+	zassert_equal(ret, -EINVAL, "non-encodable dead-time was accepted");
+	zassert_equal(edl7141_test_emul_transfer_count(), transfers_before,
+		      "invalid dead-time touched SPI");
+
+	struct edl7141_gate_drive_cfg invalid_gate_drive = test_gate_drive;
+	invalid_gate_drive.tdrive1_ns = 40U;
+	ret = edl7141_configure_gate_drive(dut, &invalid_gate_drive);
+	zassert_equal(ret, -EINVAL, "non-encodable TDRIVE was accepted");
+	zassert_equal(edl7141_test_emul_transfer_count(), transfers_before,
+		      "invalid TDRIVE touched SPI");
+
+	struct edl7141_pwm_cfg invalid_pwm = test_pwm;
+	invalid_pwm.alternate_recirculation = true;
+	ret = edl7141_configure_pwm(dut, &invalid_pwm);
+	zassert_equal(ret, -EINVAL, "invalid PWM recirculation combination was accepted");
+	zassert_equal(edl7141_test_emul_transfer_count(), transfers_before,
+		      "invalid PWM combination touched SPI");
+
+	struct edl7141_current_sense_cfg invalid_current_sense = test_current_sense;
+	invalid_current_sense.ocp_brake = true;
+	invalid_current_sense.ocp_latch = false;
+	ret = edl7141_configure_current_sense(dut, &invalid_current_sense);
+	zassert_equal(ret, -EINVAL, "unlatched OCP brake policy was accepted");
+	zassert_equal(edl7141_test_emul_transfer_count(), transfers_before,
+		      "invalid OCP policy touched SPI");
+
+	struct edl7141_watchdog_cfg invalid_watchdog = test_watchdog;
+	invalid_watchdog.timeout_us = 150U;
+	ret = edl7141_configure_watchdog(dut, &invalid_watchdog);
+	zassert_equal(ret, -EINVAL, "non-encodable watchdog timeout was accepted");
+	zassert_equal(edl7141_test_emul_transfer_count(), transfers_before,
+		      "invalid watchdog timeout touched SPI");
+
+	/* The standalone API changes only the gain fields and preserves the rest. */
+	reset_for_api_test();
+	zassert_ok(edl7141_probe(dut), "probe before standalone gain test failed");
+	const uint16_t seeded_csamp_cfg = 0xA5BAU;
+	zassert_ok(edl7141_write_reg(dut, EDL7141_REG_CSAMP_CFG,
+					 seeded_csamp_cfg),
+			   "failed to seed CSAMP_CFG for gain test");
+	ret = edl7141_set_current_sense_gain(dut, EDL7141_CS_GAIN_VV_64);
+	zassert_ok(ret, "standalone current-sense gain API failed");
+	csamp_shadow = edl7141_shadow_read(dut, EDL7141_REG_CSAMP_CFG);
+	zassert_equal(csamp_shadow & (uint16_t)~(
+				EDL7141_CSAMP_CFG_CS_GAIN_Msk |
+				EDL7141_CSAMP_CFG_CS_GAIN_ANA_Msk),
+			      seeded_csamp_cfg & (uint16_t)~(
+				EDL7141_CSAMP_CFG_CS_GAIN_Msk |
+				EDL7141_CSAMP_CFG_CS_GAIN_ANA_Msk),
+			      "standalone gain API changed unrelated CSAMP_CFG fields");
+	zassert_equal(FIELD_GET(EDL7141_CSAMP_CFG_CS_GAIN_Msk, csamp_shadow),
+			      EDL7141_CS_GAIN_64VV,
+			      "standalone gain code was not applied");
+	zassert_equal(csamp_shadow & EDL7141_CSAMP_CFG_CS_GAIN_ANA_Msk, 0,
+			      "standalone gain did not select digital programming");
+
+	reset_for_api_test();
+	zassert_ok(edl7141_probe(dut), "probe before invalid gain test failed");
+	transfers_before = edl7141_test_emul_transfer_count();
+	ret = edl7141_set_current_sense_gain(
+		dut, (enum edl7141_cs_gain_vv)5);
+	zassert_equal(ret, -EINVAL, "invalid current-sense gain was accepted");
+	zassert_equal(edl7141_test_emul_transfer_count(), transfers_before,
+			      "invalid current-sense gain touched SPI");
+
+	reset_for_api_test();
+	zassert_ok(edl7141_probe(dut), "probe before gain mismatch test failed");
+	edl7141_test_emul_set_readback_mismatch(EDL7141_REG_CSAMP_CFG, true);
+	ret = edl7141_set_current_sense_gain(dut, EDL7141_CS_GAIN_VV_20);
+	zassert_equal(ret, -EIO, "current-sense gain read-back mismatch was accepted");
+	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
+			      "gain read-back mismatch left EN_DRV high");
+
+	reset_for_api_test();
+	zassert_ok(edl7141_probe(dut), "probe before dead-time mismatch test failed");
+	edl7141_test_emul_set_readback_mismatch(EDL7141_REG_DT_CFG, true);
+	ret = edl7141_set_deadtime(dut, &test_deadtime);
+	zassert_equal(ret, -EIO, "dead-time read-back mismatch was accepted");
+	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
+			      "dead-time mismatch left EN_DRV high");
+
+	/* An active device fault is returned through the structured status path,
+	 * decoded for diagnostics, and latched before the caller can clear it. */
+	reset_for_api_test();
+	zassert_ok(edl7141_probe(dut), "probe before structured fault test failed");
+	edl7141_test_emul_set_fault_status(
+		FIELD_PREP(EDL7141_FAULT_ST_CS_OCP_Msk, 3U) |
+		EDL7141_FAULT_ST_WD);
+	struct edl7141_status fault_status = { 0 };
+	ret = edl7141_status_get(dut, &fault_status);
+	zassert_equal(ret, -EIO, "structured status ignored an active fault");
+	zassert_equal(fault_status.fault_st,
+		      FIELD_PREP(EDL7141_FAULT_ST_CS_OCP_Msk, 3U) |
+		      EDL7141_FAULT_ST_WD,
+		      "structured status lost fault bits");
+	zassert_false(fault_status.en_drv, "fault status left EN_DRV high");
+	bool fault_latched;
+	zassert_ok(edl7141_fault_latched_get(dut, &fault_latched),
+		   "fault latch query failed");
+	zassert_true(fault_latched, "active fault was not latched");
+	ret = edl7141_fault_snapshot_get(dut, &snapshot);
+	zassert_equal(ret, -EIO, "fault snapshot ignored an active fault");
+	zassert_equal(snapshot.current_sense_ocp, 3,
+		      "fault snapshot decoded CS OCP incorrectly");
+	zassert_true(snapshot.watchdog, "fault snapshot decoded watchdog incorrectly");
+	zassert_ok(edl7141_fault_clear(dut), "active fault clear failed");
 
 	/* Buck frequency can be selected before probe's FAULT_ST gate. */
 	reset_for_api_test();
@@ -142,6 +507,78 @@ ZTEST(edl7141, test_safe_lifecycle)
 		      "configure raised EN_DRV");
 	zassert_equal(edl7141_shadow_read(dut, EDL7141_REG_PWM_CFG),
 		      test_cfg.pwm_cfg, "configuration shadow was not read back");
+	zassert_equal(edl7141_shadow_read(dut, EDL7141_REG_ADC_CFG),
+		      test_cfg.adc_cfg & EDL7141_ADC_CFG_READBACK_Msk,
+		      "ADC_CFG shadow did not ignore write-only bits");
+
+	/* Reserved bits and device-invalid field codes are rejected before SPI. */
+	invalid_cfg = test_cfg;
+	invalid_cfg.adc_cfg = 3U << EDL7141_ADC_CFG_ADC_OD_INSEL_Pos;
+	transfers_before = edl7141_test_emul_transfer_count();
+	ret = edl7141_configure(dut, &invalid_cfg);
+	zassert_equal(ret, -EINVAL, "reserved ADC input code was accepted");
+	zassert_equal(edl7141_test_emul_transfer_count(), transfers_before,
+		      "invalid ADC input code touched SPI");
+
+	reset_for_api_test();
+	zassert_ok(edl7141_probe(dut), "probe before reserved ADC bit test failed");
+	invalid_cfg = test_cfg;
+	invalid_cfg.adc_cfg = BIT(8);
+	transfers_before = edl7141_test_emul_transfer_count();
+	ret = edl7141_configure(dut, &invalid_cfg);
+	zassert_equal(ret, -EINVAL, "reserved ADC_CFG bit was accepted");
+	zassert_equal(edl7141_test_emul_transfer_count(), transfers_before,
+		      "invalid ADC_CFG touched SPI");
+
+	reset_for_api_test();
+	zassert_ok(edl7141_probe(dut), "probe before invalid PWM test failed");
+	invalid_cfg = test_cfg;
+	invalid_cfg.pwm_cfg = 4U;
+	transfers_before = edl7141_test_emul_transfer_count();
+	ret = edl7141_configure(dut, &invalid_cfg);
+	zassert_equal(ret, -EINVAL, "reserved PWM_MODE code was accepted");
+	zassert_equal(edl7141_test_emul_transfer_count(), transfers_before,
+		      "invalid PWM_CFG touched SPI");
+
+	reset_for_api_test();
+	zassert_ok(edl7141_probe(dut), "probe before invalid sensor timing test failed");
+	invalid_cfg = test_cfg;
+	invalid_cfg.sensor_cfg = 3U << EDL7141_SENSOR_CFG_CS_TMODE_Pos;
+	transfers_before = edl7141_test_emul_transfer_count();
+	ret = edl7141_configure(dut, &invalid_cfg);
+	zassert_equal(ret, -EINVAL, "reserved CS_TMODE code was accepted");
+	zassert_equal(edl7141_test_emul_transfer_count(), transfers_before,
+		      "invalid SENSOR_CFG touched SPI");
+
+	reset_for_api_test();
+	zassert_ok(edl7141_probe(dut), "probe before invalid watchdog test failed");
+	invalid_cfg = test_cfg;
+	invalid_cfg.wd_cfg = BIT(EDL7141_WD_CFG_WD_INSEL_Pos);
+	transfers_before = edl7141_test_emul_transfer_count();
+	ret = edl7141_configure(dut, &invalid_cfg);
+	zassert_equal(ret, -EINVAL, "reserved WD_INSEL code was accepted");
+	zassert_equal(edl7141_test_emul_transfer_count(), transfers_before,
+		      "invalid WD_CFG touched SPI");
+
+	reset_for_api_test();
+	zassert_ok(edl7141_probe(dut), "probe before OTP-only watchdog test failed");
+	invalid_cfg = test_cfg;
+	invalid_cfg.wd_cfg2 = EDL7141_WD_CFG2_WD_BK_DIS_Msk;
+	transfers_before = edl7141_test_emul_transfer_count();
+	ret = edl7141_configure(dut, &invalid_cfg);
+	zassert_equal(ret, -EPERM, "OTP-only WD_BK_DIS write was accepted");
+	zassert_equal(edl7141_test_emul_transfer_count(), transfers_before,
+		      "OTP-only WD_BK_DIS rejection touched SPI");
+
+	reset_for_api_test();
+	zassert_ok(edl7141_probe(dut), "probe before invalid dead-time test failed");
+	invalid_cfg = test_cfg;
+	invalid_cfg.dt_cfg = 0x0096;
+	transfers_before = edl7141_test_emul_transfer_count();
+	ret = edl7141_configure(dut, &invalid_cfg);
+	zassert_equal(ret, -EINVAL, "invalid dead-time code was accepted");
+	zassert_equal(edl7141_test_emul_transfer_count(), transfers_before,
+		      "invalid DT_CFG touched SPI");
 
 	reset_for_api_test();
 	zassert_ok(edl7141_probe(dut), "probe before mismatch test failed");
@@ -194,7 +631,27 @@ ZTEST(edl7141, test_safe_lifecycle)
 	ret = edl7141_disable(dut);
 	zassert_ok(ret, "explicit disable failed");
 	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
-		      "explicit disable did not clear EN_DRV");
+			      "explicit disable did not clear EN_DRV");
+
+	/* Typed configuration is rejected while EN_DRV is high and the failure
+	 * path immediately forces the pin low. */
+	reset_for_api_test();
+	zassert_ok(edl7141_probe(dut), "probe before enabled typed API test failed");
+	zassert_ok(edl7141_configure(dut, &test_cfg),
+		   "configure before enabled typed API test failed");
+	edl7141_test_emul_set_supply_status(EDL7141_SUPPLY_ST_VCCLS_READY |
+					   EDL7141_SUPPLY_ST_VCCHS_READY);
+	zassert_ok(edl7141_enable(dut, K_MSEC(2)),
+		   "enable before enabled typed API test failed");
+	transfers_before = edl7141_test_emul_transfer_count();
+	ret = edl7141_set_deadtime(dut, &test_deadtime);
+	zassert_equal(ret, -EBUSY, "typed dead-time API ran while enabled");
+	zassert_equal(edl7141_test_emul_transfer_count(), transfers_before,
+		      "enabled typed API performed SPI I/O");
+	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
+		      "enabled typed API did not force EN_DRV low");
+	zassert_ok(edl7141_fault_clear(dut),
+		   "typed API enabled-state fault clear failed");
 
 	/* Enable also rechecks FAULT_ST and refuses to assert EN_DRV on a fault. */
 	reset_for_api_test();
@@ -210,10 +667,13 @@ ZTEST(edl7141, test_safe_lifecycle)
 	/* A timer expiry is ISR context; synchronous update must reject it. */
 	reset_for_api_test();
 	timer_update_ret = 0;
+	timer_typed_ret = 0;
 	k_timer_start(&update_timer, K_NO_WAIT, K_NO_WAIT);
 	k_sleep(K_MSEC(1));
 	zassert_equal(timer_update_ret, -EWOULDBLOCK,
 			      "timer callback performed synchronous SPI update");
+	zassert_equal(timer_typed_ret, -EWOULDBLOCK,
+			      "timer callback performed synchronous typed SPI update");
 
 	/* OTP_PROG is rejected before the SPI bus is touched. */
 	reset_for_api_test();

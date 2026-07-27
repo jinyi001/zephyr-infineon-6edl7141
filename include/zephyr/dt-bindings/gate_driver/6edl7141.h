@@ -105,60 +105,85 @@
 #define EDL7141_IDRIVE_30mA     2
 #define EDL7141_IDRIVE_40mA     3
 #define EDL7141_IDRIVE_50mA     4
-#define EDL7141_IDRIVE_70mA     5
-#define EDL7141_IDRIVE_100mA    6
-#define EDL7141_IDRIVE_150mA    7
-#define EDL7141_IDRIVE_200mA    8
-#define EDL7141_IDRIVE_250mA    9
-#define EDL7141_IDRIVE_300mA    10
-#define EDL7141_IDRIVE_400mA    11
-#define EDL7141_IDRIVE_500mA    12
-#define EDL7141_IDRIVE_600mA    13
-#define EDL7141_IDRIVE_700mA    14
-#define EDL7141_IDRIVE_1000mA   15
+#define EDL7141_IDRIVE_60mA     5
+#define EDL7141_IDRIVE_80mA     6
+#define EDL7141_IDRIVE_100mA    7
+#define EDL7141_IDRIVE_125mA    8
+#define EDL7141_IDRIVE_150mA    9
+#define EDL7141_IDRIVE_175mA    10
+#define EDL7141_IDRIVE_200mA    11
+#define EDL7141_IDRIVE_250mA    12
+#define EDL7141_IDRIVE_300mA    13
+#define EDL7141_IDRIVE_400mA    14
+#define EDL7141_IDRIVE_500mA    15
 
 /* ---- IDRIVE_PRE_CFG (0x18) ---- */
 #define EDL7141_IDRIVE_PRE_CFG_I_PRE_SRC_Pos   0
 #define EDL7141_IDRIVE_PRE_CFG_I_PRE_SINK_Pos  4
 #define EDL7141_IDRIVE_PRE_CFG_I_PRE_EN_Pos    8
-#define EDL7141_PRE_100mA       0
-#define EDL7141_PRE_200mA       1
-#define EDL7141_PRE_300mA       2
-#define EDL7141_PRE_500mA       3
-#define EDL7141_PRE_700mA       4
-#define EDL7141_PRE_1000mA      5
+#define EDL7141_PRE_10mA        0
+#define EDL7141_PRE_20mA        1
+#define EDL7141_PRE_30mA        2
+#define EDL7141_PRE_40mA        3
+#define EDL7141_PRE_50mA        4
+#define EDL7141_PRE_60mA        5
+#define EDL7141_PRE_80mA        6
+#define EDL7141_PRE_100mA       7
+#define EDL7141_PRE_125mA       8
+#define EDL7141_PRE_150mA       9
+#define EDL7141_PRE_175mA       10
+#define EDL7141_PRE_200mA       11
+#define EDL7141_PRE_250mA       12
+#define EDL7141_PRE_300mA       13
+#define EDL7141_PRE_400mA       14
+#define EDL7141_PRE_500mA       15
 
 /* ---- TDRIVE_SRC_CFG (0x19) / TDRIVE_SINK_CFG (0x1A) ---- */
 #define EDL7141_TDRIVE_SRC_TDRIVE1_Pos  0
 #define EDL7141_TDRIVE_SRC_TDRIVE2_Pos  8
 #define EDL7141_TDRIVE_SINK_TDRIVE3_Pos 0
 #define EDL7141_TDRIVE_SINK_TDRIVE4_Pos 8
-/* tdrive_reg = ns/20 - 1  (range: 20 ns … 5120 ns in 20 ns steps) */
-#define EDL7141_TDRIVE_NS(ns)   (((ns) / 20) - 1)
+/*
+ * TDRIVE2/TDRIVE4: code 0 = 0 ns, then 10 ns steps up to 2550 ns.
+ * TDRIVE1/TDRIVE3 use a different first step: code 0 = 0 ns, code 1 =
+ * 50 ns, then 10 ns steps up to 2590 ns.  Callers must provide one of the
+ * encodable values; these pure-arithmetic helpers intentionally do not
+ * diagnose invalid values in a DTS expression.
+ */
+#define EDL7141_TDRIVE2_4_NS(ns) ((ns) / 10U)
+#define EDL7141_TDRIVE1_3_NS(ns) \
+	(((ns) == 0U) ? 0U : (((ns) - 40U) / 10U))
+#define EDL7141_TDRIVE_NS(ns)    EDL7141_TDRIVE2_4_NS(ns)
 
 /* ---- DT_CFG (0x1B) ---- */
 #define EDL7141_DT_CFG_DT_RISE_Pos  0
 #define EDL7141_DT_CFG_DT_FALL_Pos  8
-/* dt_reg = ns/20 - 1  (range: 20 ns … 5120 ns in 20 ns steps) */
-#define EDL7141_DT_NS(ns)       (((ns) / 20) - 1)
+/* dt_reg = (ns - 120 ns) / 80 ns  (range: 120 ns … 12040 ns) */
+#define EDL7141_DT_MIN_NS        120U
+#define EDL7141_DT_STEP_NS       80U
+#define EDL7141_DT_MAX_CODE      0x95U
+#define EDL7141_DT_NS(ns)        (((ns) - EDL7141_DT_MIN_NS) / \
+					 EDL7141_DT_STEP_NS)
 
 /* ---- CP_CFG (0x1C) ---- */
 #define EDL7141_CP_CFG_CP_CLK_CFG_Pos       0
 #define EDL7141_CP_CLK_781K     0
-#define EDL7141_CP_CLK_1562K    1
-#define EDL7141_CP_CLK_3125K    2
-#define EDL7141_CP_CLK_781K_2   3
+#define EDL7141_CP_CLK_390K     1
+#define EDL7141_CP_CLK_195K     2
+#define EDL7141_CP_CLK_1M562K   3
 
 #define EDL7141_CP_CFG_CP_CLK_SS_DIS_Pos    2
 
 /* ---- CSAMP_CFG (0x1D) ---- */
 #define EDL7141_CSAMP_CFG_CS_GAIN_Pos           0
-#define EDL7141_CS_GAIN_5V      0
-#define EDL7141_CS_GAIN_7V      1
-#define EDL7141_CS_GAIN_10V     2
-#define EDL7141_CS_GAIN_12V     3
-#define EDL7141_CS_GAIN_15V     4
-#define EDL7141_CS_GAIN_20V     5
+#define EDL7141_CS_GAIN_4VV      0
+#define EDL7141_CS_GAIN_8VV      1
+#define EDL7141_CS_GAIN_12VV     2
+#define EDL7141_CS_GAIN_16VV     3
+#define EDL7141_CS_GAIN_20VV     4
+#define EDL7141_CS_GAIN_24VV     5
+#define EDL7141_CS_GAIN_32VV     6
+#define EDL7141_CS_GAIN_64VV     7
 
 #define EDL7141_CSAMP_CFG_CS_GAIN_ANA_Pos       3
 #define EDL7141_CS_GAIN_PROG_DIG    0
@@ -168,31 +193,32 @@
 #define EDL7141_CSAMP_CFG_CS_BLANK_Pos          7
 #define EDL7141_CSAMP_CFG_CS_EN_DCCAL_Pos       11
 #define EDL7141_CSAMP_CFG_CS_OCP_DEGLITCH_Pos   12
-#define EDL7141_CS_DEGLITCH_1us     0
+#define EDL7141_CS_DEGLITCH_0us     0
 #define EDL7141_CS_DEGLITCH_2us     1
 #define EDL7141_CS_DEGLITCH_4us     2
 #define EDL7141_CS_DEGLITCH_8us     3
 
 #define EDL7141_CSAMP_CFG_CS_OCPFLT_CFG_Pos     14
-#define EDL7141_OCP_FLT_TRIG_NONE  0
-#define EDL7141_OCP_FLT_TRIG_HS    1
-#define EDL7141_OCP_FLT_TRIG_LS    2
-#define EDL7141_OCP_FLT_TRIG_BOTH  3
+#define EDL7141_OCP_FLT_COUNT_8    0
+#define EDL7141_OCP_FLT_COUNT_16   1
+#define EDL7141_OCP_FLT_ALL        2
+#define EDL7141_OCP_FLT_NONE       3
 
 /* ---- CSAMP_CFG2 (0x1E) ---- */
 #define EDL7141_CSAMP_CFG2_CS_OCP_PTHR_Pos      0
 #define EDL7141_CSAMP_CFG2_CS_OCP_NTHR_Pos      4
 #define EDL7141_CSAMP_CFG2_CS_OCP_LATCH_Pos     8
 #define EDL7141_CSAMP_CFG2_CS_MODE_Pos          9
-#define EDL7141_CS_MODE_LOWSIDE_AMP 0
-#define EDL7141_CS_MODE_SHUNT_RES   1
+#define EDL7141_CS_MODE_SHUNT_RES   0
+#define EDL7141_CS_MODE_RDSON       1
 #define EDL7141_CSAMP_CFG2_CS_OCP_BRAKE_Pos     10
 #define EDL7141_CSAMP_CFG2_CS_TRUNC_DIS_Pos     11
 #define EDL7141_CSAMP_CFG2_VREF_INSEL_Pos       12
 #define EDL7141_CSAMP_CFG2_CS_NEG_OCP_DIS_Pos   13
 #define EDL7141_CSAMP_CFG2_CS_AZ_CFG_Pos        14
 #define EDL7141_CS_AUTOZERO_INT     0
-#define EDL7141_CS_AUTOZERO_EXT     1
-#define EDL7141_CS_AUTOZERO_DIS     2
+#define EDL7141_CS_AUTOZERO_DIS     1
+#define EDL7141_CS_AUTOZERO_EXT     2
+#define EDL7141_CS_AUTOZERO_EXT_CPGATE 3
 
 #endif /* ZEPHYR_INCLUDE_DT_BINDINGS_GATE_DRIVER_6EDL7141_H_ */

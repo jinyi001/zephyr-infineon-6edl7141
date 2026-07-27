@@ -25,6 +25,44 @@ struct edl7141_test_emul_data {
 
 static struct edl7141_test_emul_data edl7141_emul_data;
 
+static uint16_t edl7141_test_readback_mask(uint8_t addr)
+{
+	switch (addr) {
+	case EDL7141_REG_FAULTS_CLR:
+		return 0U;
+	case EDL7141_REG_SUPPLY_CFG:
+		return EDL7141_SUPPLY_CFG_READBACK_Msk;
+	case EDL7141_REG_ADC_CFG:
+		return EDL7141_ADC_CFG_READBACK_Msk;
+	case EDL7141_REG_PWM_CFG:
+		return EDL7141_PWM_CFG_READBACK_Msk;
+	case EDL7141_REG_SENSOR_CFG:
+		return EDL7141_SENSOR_CFG_READBACK_Msk;
+	case EDL7141_REG_WD_CFG:
+		return EDL7141_WD_CFG_READBACK_Msk;
+	case EDL7141_REG_WD_CFG2:
+		return EDL7141_WD_CFG2_READBACK_Msk;
+	case EDL7141_REG_IDRIVE_CFG:
+		return EDL7141_IDRIVE_CFG_READBACK_Msk;
+	case EDL7141_REG_IDRIVE_PRE_CFG:
+		return EDL7141_IDRIVE_PRE_CFG_READBACK_Msk;
+	case EDL7141_REG_TDRIVE_SRC_CFG:
+		return EDL7141_TDRIVE_SRC_CFG_READBACK_Msk;
+	case EDL7141_REG_TDRIVE_SINK_CFG:
+		return EDL7141_TDRIVE_SINK_CFG_READBACK_Msk;
+	case EDL7141_REG_DT_CFG:
+		return EDL7141_DT_CFG_READBACK_Msk;
+	case EDL7141_REG_CP_CFG:
+		return EDL7141_CP_CFG_READBACK_Msk;
+	case EDL7141_REG_CSAMP_CFG:
+		return EDL7141_CSAMP_CFG_READBACK_Msk;
+	case EDL7141_REG_CSAMP_CFG2:
+		return EDL7141_CSAMP_CFG2_READBACK_Msk;
+	default:
+		return GENMASK(15, 0);
+	}
+}
+
 static int copy_tx(const struct spi_buf_set *set, uint8_t tx[3])
 {
 	size_t copied = 0;
@@ -104,7 +142,7 @@ static int edl7141_test_spi_io(const struct emul *target,
 			data->regs[EDL7141_REG_FAULT_ST] = 0;
 		}
 	} else {
-		value = data->regs[addr];
+		value = data->regs[addr] & edl7141_test_readback_mask(addr);
 		if (data->mismatch_enabled && addr == data->mismatch_addr) {
 			value ^= 0x0001U;
 		}

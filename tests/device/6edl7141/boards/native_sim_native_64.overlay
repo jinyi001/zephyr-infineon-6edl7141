@@ -11,5 +11,43 @@
 		en-gpios = <&gpio0 5 GPIO_ACTIVE_HIGH>;
 		fault-gpios = <&gpio0 6 GPIO_ACTIVE_LOW>;
 		buck-frequency = <EDL7141_BK_FREQ_1M>;
+		current-sense-gain-vv = <20>;
+
+		deadtime-rise-ns = <520>;
+		deadtime-fall-ns = <520>;
+
+		idrive-high-side-source-ma = <200>;
+		idrive-high-side-sink-ma = <200>;
+		idrive-low-side-source-ma = <200>;
+		idrive-low-side-sink-ma = <200>;
+		precharge-enabled;
+		precharge-source-ma = <200>;
+		precharge-sink-ma = <200>;
+		tdrive1-ns = <100>;
+		tdrive2-ns = <100>;
+		tdrive3-ns = <100>;
+		tdrive4-ns = <100>;
+
+		pwm-mode = "6-pwm";
+		freewheel-mode = "active";
+		brake-mode = "high-z";
+
+		current-sense-channel-mask = <7>;
+		current-sense-mode = "shunt";
+		current-sense-blanking-ns = <100>;
+		current-sense-ocp-positive-mv = <200>;
+		current-sense-ocp-negative-mv = <200>;
+		current-sense-ocp-deglitch-us = <4>;
+		current-sense-ocp-trigger = "count-16";
+		current-sense-ocp-latch;
+		current-sense-negative-ocp;
+		current-sense-autozero = "internal";
+		current-sense-timing-mode = "low-switch-high";
+
+		watchdog-general-enabled;
+		watchdog-input = "status-read";
+		watchdog-timeout-us = <1000>;
+		watchdog-fault-nfault;
+		watchdog-latch;
 	};
 };

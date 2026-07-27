@@ -10,6 +10,259 @@ compatible: "infineon,6edl7141"
 include: spi-device.yaml
 
 properties:
+  current-sense-gain-vv:
+    type: int
+    required: false
+    description: |
+      Optional digital current-sense amplifier gain in V/V. Valid values
+      are 4, 8, 12, 16, 20, 24, 32, and 64. The driver caches this value;
+      call edl7141_apply_dt_current_sense_gain() after probe to apply it
+      while EN_DRV is inactive. This property does not select the analog
+      CS_GAIN pin programming mode.
+    enum:
+      - 4
+      - 8
+      - 12
+      - 16
+      - 20
+      - 24
+      - 32
+      - 64
+
+  deadtime-rise-ns:
+    type: int
+    required: false
+    description: |
+      Gate-driver dead-time for a rising phase-node transition. The driver
+      accepts 120..12040 ns in exact 80 ns steps. MCU timer dead-time remains
+      a separate product/SoC setting.
+
+  deadtime-fall-ns:
+    type: int
+    required: false
+    description: |
+      Gate-driver dead-time for a falling phase-node transition. The driver
+      accepts 120..12040 ns in exact 80 ns steps. MCU timer dead-time remains
+      a separate product/SoC setting.
+
+  idrive-high-side-source-ma:
+    type: int
+    required: false
+    description: High-side source gate current in an exact supported mA value.
+
+  idrive-high-side-sink-ma:
+    type: int
+    required: false
+    description: High-side sink gate current in an exact supported mA value.
+
+  idrive-low-side-source-ma:
+    type: int
+    required: false
+    description: Low-side source gate current in an exact supported mA value.
+
+  idrive-low-side-sink-ma:
+    type: int
+    required: false
+    description: Low-side sink gate current in an exact supported mA value.
+
+  precharge-enabled:
+    type: boolean
+    required: false
+    description: Use the programmed pre-charge currents instead of the 1.5 A path.
+
+  precharge-source-ma:
+    type: int
+    required: false
+    description: Pre-charge source current in an exact supported mA value.
+
+  precharge-sink-ma:
+    type: int
+    required: false
+    description: Pre-charge sink current in an exact supported mA value.
+
+  tdrive1-ns:
+    type: int
+    required: false
+    description: TDRIVE1 timing, 0 or 50..2590 ns in exact 10 ns steps.
+
+  tdrive2-ns:
+    type: int
+    required: false
+    description: TDRIVE2 timing, 0..2550 ns in exact 10 ns steps.
+
+  tdrive3-ns:
+    type: int
+    required: false
+    description: TDRIVE3 timing, 0 or 50..2590 ns in exact 10 ns steps.
+
+  tdrive4-ns:
+    type: int
+    required: false
+    description: TDRIVE4 timing, 0..2550 ns in exact 10 ns steps.
+
+  pwm-mode:
+    type: string
+    required: false
+    enum:
+      - "6-pwm"
+      - "3-pwm"
+      - "1-pwm"
+      - "1-pwm-hall"
+    description: 6EDL7141 PWM commutation mode; it does not start MCU PWM.
+
+  freewheel-mode:
+    type: string
+    required: false
+    enum:
+      - "active"
+      - "diode"
+    description: Freewheel strategy used by the gate-driver PWM state machine.
+
+  brake-mode:
+    type: string
+    required: false
+    enum:
+      - "low"
+      - "high"
+      - "high-z"
+      - "toggle"
+    description: Gate-driver brake output strategy.
+
+  alternate-recirculation:
+    type: boolean
+    required: false
+    description: Enable alternating recirculation, valid only for 1-pwm-hall mode.
+
+  current-sense-channel-mask:
+    type: int
+    required: false
+    enum: [1, 2, 3, 4, 5, 6, 7]
+    description: CS_EN bitmask; bit 0=A, bit 1=B and bit 2=C.
+
+  current-sense-mode:
+    type: string
+    required: false
+    enum:
+      - "shunt"
+      - "rdson"
+    description: Current-sense topology; RDS(on) forces the low-side timing mode.
+
+  current-sense-blanking-ns:
+    type: int
+    required: false
+    enum: [0, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 2000, 4000, 6000, 8000]
+    description: Current-sense blanking time in an exact supported value.
+
+  current-sense-ocp-positive-mv:
+    type: int
+    required: false
+    enum: [20, 30, 40, 50, 60, 70, 80, 90, 100, 125, 150, 175, 200, 225, 250, 300]
+    description: Positive OCP threshold referred to the current-sense input.
+
+  current-sense-ocp-negative-mv:
+    type: int
+    required: false
+    enum: [20, 30, 40, 50, 60, 70, 80, 90, 100, 125, 150, 175, 200, 225, 250, 300]
+    description: Magnitude of the negative OCP threshold referred to the input.
+
+  current-sense-ocp-deglitch-us:
+    type: int
+    required: false
+    enum: [0, 2, 4, 8]
+    description: OCP deglitch time in an exact supported microsecond value.
+
+  current-sense-ocp-trigger:
+    type: string
+    required: false
+    enum:
+      - "count-8"
+      - "count-16"
+      - "all"
+      - "none"
+    description: OCP fault trigger policy; none leaves only PWM truncation active.
+
+  current-sense-ocp-latch:
+    type: boolean
+    required: false
+    description: Latch OCP faults.
+
+  current-sense-ocp-brake:
+    type: boolean
+    required: false
+    description: Request the gate-driver brake response on OCP; requires latch.
+
+  current-sense-pwm-truncation:
+    type: boolean
+    required: false
+    description: Enable PWM truncation on OCP; absent means explicitly disabled.
+
+  current-sense-negative-ocp:
+    type: boolean
+    required: false
+    description: Enable negative OCP; a complete typed configuration must state this policy.
+
+  current-sense-autozero:
+    type: string
+    required: false
+    enum:
+      - "internal"
+      - "disabled"
+      - "external"
+      - "external-cp-gate"
+    description: Current-sense auto-zero synchronization source.
+
+  current-sense-timing-mode:
+    type: string
+    required: false
+    enum:
+      - "low-switch-high"
+      - "high-switch-low"
+      - "always"
+    description: Current-sense amplifier activation timing relative to PWM.
+
+  current-sense-reference:
+    type: string
+    required: false
+    enum:
+      - "internal"
+      - "external"
+    description: Current-sense output reference source.
+
+  watchdog-general-enabled:
+    type: boolean
+    required: false
+    description: Enable the general-purpose watchdog; buck watchdog remains OTP-only.
+
+  watchdog-input:
+    type: string
+    required: false
+    enum:
+      - "en-drv"
+      - "dvdd"
+      - "charge-pump"
+      - "status-read"
+    description: General watchdog kick/input source.
+
+  watchdog-timeout-us:
+    type: int
+    required: false
+    description: General watchdog timeout, 100..102400 us in exact 100 us steps.
+
+  watchdog-fault-nfault:
+    type: boolean
+    required: false
+    description: Pull nFAULT low for a general watchdog fault.
+
+  watchdog-brake-on-fault:
+    type: boolean
+    required: false
+    description: Request gate-driver braking on watchdog fault; requires latch.
+
+  watchdog-latch:
+    type: boolean
+    required: false
+    description: Latch the general watchdog fault.
+
   buck-frequency:
     type: int
     required: false
