@@ -88,6 +88,23 @@ int edl7141_configure(const struct device *dev,
 			      const struct edl7141_cfg *cfg);
 
 /**
+ * @brief Set the volatile synchronous buck switching frequency.
+ *
+ * The operation is allowed before edl7141_probe() so a board using the
+ * 10-uH inductor can select 1 MHz before the initial FAULT_ST check. It
+ * preserves all other SUPPLY_CFG bits, verifies the write by read-back, and
+ * never writes OTP_PROG. EN_DRV must remain low.
+ * If the device tree provides buck-frequency, the driver performs the same
+ * operation during device initialization; this API remains available for
+ * explicit test or runtime use while the device is disabled.
+ *
+ * @param dev Device handle (obtained via DEVICE_DT_GET).
+ * @param frequency EDL7141_BK_FREQ_500K or EDL7141_BK_FREQ_1M.
+ * @return 0 on success, negative errno on failure. EN_DRV is left low.
+ */
+int edl7141_buck_set_frequency(const struct device *dev, uint8_t frequency);
+
+/**
  * @brief Explicitly assert EN_DRV (enable gate drive outputs).
  *
  * This operation does not start a PWM peripheral. A successful probe and

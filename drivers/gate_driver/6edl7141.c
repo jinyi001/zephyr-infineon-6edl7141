@@ -25,6 +25,8 @@ struct edl7141_drv_config {
 	struct spi_dt_spec spi;
 	struct gpio_dt_spec en_gpio;
 	struct gpio_dt_spec fault_gpio; /* optional */
+	bool buck_frequency_valid;
+	uint8_t buck_frequency;
 };
 
 struct edl7141_drv_data {
@@ -157,6 +159,53 @@ int edl7141_write_reg(const struct device *dev, uint8_t addr, uint16_t val)
 		return edl7141_fail_safe(dev, ret);
 	}
 
+	return 0;
+}
+
+int edl7141_buck_set_frequency(const struct device *dev, uint8_t frequency)
+{
+	struct edl7141_drv_data *data = dev->data;
+	uint16_t supply_cfg;
+	uint16_t readback;
+	uint16_t requested_bit;
+	int ret;
+
+	if (frequency > EDL7141_BK_FREQ_1M) {
+		return -EINVAL;
+	}
+
+	ret = edl7141_require_disabled(dev);
+	if (ret < 0) {
+		return ret;
+	}
+
+	ret = edl7141_spi_read(dev, EDL7141_REG_SUPPLY_CFG, &supply_cfg);
+	if (ret < 0) {
+		return edl7141_fail_safe(dev, ret);
+	}
+
+	requested_bit = ((uint16_t)frequency << EDL7141_SUPPLY_CFG_BK_FREQ_Pos) &
+			EDL7141_SUPPLY_CFG_BK_FREQ_Msk;
+	supply_cfg = (supply_cfg & ~EDL7141_SUPPLY_CFG_BK_FREQ_Msk) |
+			requested_bit;
+
+	ret = edl7141_spi_write(dev, EDL7141_REG_SUPPLY_CFG, supply_cfg);
+	if (ret < 0) {
+		return edl7141_fail_safe(dev, ret);
+	}
+
+	ret = edl7141_spi_read(dev, EDL7141_REG_SUPPLY_CFG, &readback);
+	if (ret < 0) {
+		return edl7141_fail_safe(dev, ret);
+	}
+
+	if ((readback & EDL7141_SUPPLY_CFG_BK_FREQ_Msk) != requested_bit) {
+		LOG_ERR("buck frequency read-back mismatch: requested %u, SUPPLY_CFG=0x%04x",
+			frequency, readback);
+		return edl7141_fail_safe(dev, -EIO);
+	}
+
+	data->shadow[EDL7141_REG_SUPPLY_CFG] = readback;
 	return 0;
 }
 
@@ -530,6 +579,15 @@ static int edl7141_device_init(const struct device *dev)
 		return ret;
 	}
 
+	if (cfg->buck_frequency_valid) {
+		ret = edl7141_buck_set_frequency(dev, cfg->buck_frequency);
+		if (ret < 0) {
+			LOG_ERR("DTS buck frequency %u configuration failed: %d",
+				cfg->buck_frequency, ret);
+			return ret;
+		}
+	}
+
 	if (cfg->fault_gpio.port != NULL) {
 		if (!gpio_is_ready_dt(&cfg->fault_gpio)) {
 			LOG_ERR("nFAULT GPIO not ready");
@@ -552,7 +610,11 @@ static int edl7141_device_init(const struct device *dev)
 		LOG_DBG("nFAULT interrupt enabled");
 	}
 
-	LOG_INF("ready; probe, configure, and enable are explicit operations");
+	if (cfg->buck_frequency_valid) {
+		LOG_INF("ready; buck frequency %u configured from DTS",
+			cfg->buck_frequency);
+	}
+	LOG_INF("probe, configure, and enable remain explicit operations");
 	return 0;
 }
 
@@ -571,6 +633,9 @@ static int edl7141_device_init(const struct device *dev)
 				SPI_OP_MODE_MASTER | SPI_MODE_CPHA), \
 		.en_gpio    = GPIO_DT_SPEC_INST_GET(n, en_gpios), \
 		.fault_gpio = EDL7141_FAULT_GPIO_INIT(n), \
+		.buck_frequency_valid = DT_INST_NODE_HAS_PROP(n, buck_frequency), \
+		.buck_frequency = DT_INST_PROP_OR(n, buck_frequency, \
+				EDL7141_BK_FREQ_500K), \
 	}; \
 	DEVICE_DT_INST_DEFINE(n, edl7141_device_init, NULL, \
 			      &edl7141_data_##n, &edl7141_config_##n, \

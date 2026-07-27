@@ -1,7 +1,8 @@
 description: Infineon MOTIX 6EDL7141 three-phase gate driver
 
-# Device initialization only prepares the bus, GPIO, and optional fault
-# interrupt. Register configuration and EN_DRV assertion are explicit API
+# Device initialization prepares the bus and GPIO, applies the optional
+# volatile buck-frequency setting, and installs the optional fault interrupt.
+# Full register configuration and EN_DRV assertion remain explicit API
 # operations; initialization never enables the gate driver.
 
 compatible: "infineon,6edl7141"
@@ -9,6 +10,18 @@ compatible: "infineon,6edl7141"
 include: spi-device.yaml
 
 properties:
+  buck-frequency:
+    type: int
+    required: false
+    description: |
+      Optional volatile synchronous buck switching frequency selection.
+      0 selects 500 kHz and 1 selects 1 MHz. When present, the driver
+      applies and reads back this setting during device initialization while
+      EN_DRV is inactive.
+    enum:
+      - 0
+      - 1
+
   en-gpios:
     type: phandle-array
     required: true

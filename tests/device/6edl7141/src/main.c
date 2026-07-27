@@ -58,11 +58,22 @@ ZTEST(edl7141, test_safe_lifecycle)
 
 	zassert_true(device_is_ready(dut), "6EDL7141 device is not ready");
 
-	/* POST_KERNEL init only prepares the device and never touches SPI or EN_DRV. */
+	/* POST_KERNEL init applies the optional DTS buck frequency while keeping
+	 * EN_DRV inactive. Full probe/configure/enable remains explicit. */
 	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
 		      "automatic init enabled EN_DRV");
-	zassert_equal(edl7141_test_emul_transfer_count(), 0,
-		      "automatic init performed an SPI transfer");
+	zassert_equal(edl7141_test_emul_transfer_count(), 3,
+		      "automatic init did not read/write/read SUPPLY_CFG");
+	zassert_equal(edl7141_test_emul_read_count(), 2,
+		      "automatic init did not read SUPPLY_CFG before and after the write");
+	zassert_equal(edl7141_test_emul_write_count(), 1,
+		      "automatic init wrote an unexpected number of registers");
+	zassert_equal(edl7141_shadow_read(dut, EDL7141_REG_SUPPLY_CFG) &
+		      EDL7141_SUPPLY_CFG_BK_FREQ_Msk,
+		      ((uint16_t)DT_PROP(DUT_NODE, buck_frequency) <<
+		       EDL7141_SUPPLY_CFG_BK_FREQ_Pos) &
+		      EDL7141_SUPPLY_CFG_BK_FREQ_Msk,
+		      "DTS buck frequency was not applied to SUPPLY_CFG");
 	ret = edl7141_enable(dut, K_NO_WAIT);
 	zassert_equal(ret, -EACCES,
 		      "enable must require explicit probe and configure");
@@ -77,6 +88,26 @@ ZTEST(edl7141, test_safe_lifecycle)
 		      "probe did not read DEVICE_ID and FAULT_ST");
 	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
 		      "probe raised EN_DRV");
+
+	/* Buck frequency can be selected before probe's FAULT_ST gate. */
+	reset_for_api_test();
+	ret = edl7141_buck_set_frequency(dut, EDL7141_BK_FREQ_1M);
+	zassert_ok(ret, "volatile 1 MHz buck selection failed");
+	zassert_equal(edl7141_test_emul_write_count(), 1,
+		      "buck frequency selection wrote an unexpected number of registers");
+	zassert_equal(edl7141_shadow_read(dut, EDL7141_REG_SUPPLY_CFG) &
+		      EDL7141_SUPPLY_CFG_BK_FREQ_Msk,
+		      EDL7141_SUPPLY_CFG_BK_FREQ_Msk,
+		      "buck frequency shadow was not updated");
+	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
+		      "buck frequency selection raised EN_DRV");
+
+	reset_for_api_test();
+	transfers_before = edl7141_test_emul_transfer_count();
+	ret = edl7141_buck_set_frequency(dut, 2);
+	zassert_equal(ret, -EINVAL, "invalid buck frequency was accepted");
+	zassert_equal(edl7141_test_emul_transfer_count(), transfers_before,
+		      "invalid buck frequency touched SPI");
 
 	/* An incorrect ID and an SPI failure both fail safely. */
 	reset_for_api_test();

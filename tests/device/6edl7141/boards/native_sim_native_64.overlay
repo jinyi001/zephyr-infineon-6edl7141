@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
+#include <zephyr/dt-bindings/gate_driver/6edl7141.h>
+
 &spi0 {
 	edl7141: gate-driver@0 {
 		compatible = "infineon,6edl7141";
@@ -8,5 +10,6 @@
 		spi-cpha;
 		en-gpios = <&gpio0 5 GPIO_ACTIVE_HIGH>;
 		fault-gpios = <&gpio0 6 GPIO_ACTIVE_LOW>;
+		buck-frequency = <EDL7141_BK_FREQ_1M>;
 	};
 };
