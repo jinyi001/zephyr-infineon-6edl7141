@@ -253,6 +253,25 @@ int edl7141_configure(const struct device *dev,
 			      const struct edl7141_cfg *cfg);
 
 /**
+ * @brief Read the current volatile configuration registers.
+ *
+ * This snapshots the fourteen writable configuration registers represented by
+ * @ref edl7141_cfg, applies each register's readback mask, and updates the
+ * driver's shadow cache. A successful probe is required first; EN_DRV must be
+ * low and the call must run from thread context. The function performs no
+ * writes and never enables the gate driver.
+ *
+ * The snapshot is suitable for dynamic configuration save/restore and for
+ * inspecting the live device state before applying a DTS profile. Status
+ * registers, FAULTS_CLR, and OTP_PROG are not part of the snapshot.
+ *
+ * @param dev Device handle (obtained via DEVICE_DT_GET).
+ * @param cfg Output snapshot of the current volatile configuration.
+ * @return 0 on success, negative errno on failure.
+ */
+int edl7141_read_config(const struct device *dev, struct edl7141_cfg *cfg);
+
+/**
  * @brief Set the volatile synchronous buck switching frequency.
  *
  * The operation is allowed before edl7141_probe() so a board using the
@@ -394,8 +413,10 @@ int edl7141_read_reg(const struct device *dev, uint8_t addr, uint16_t *val);
 /**
  * @brief Write a single volatile register to the device.
  *
- * Writes to EDL7141_REG_OTP_PROG are always rejected with -EPERM. Callers
- * must keep EN_DRV low before issuing raw configuration writes.
+ * A successful probe is required first; the call is thread-context only and
+ * requires EN_DRV low. Configuration registers are read back and verified,
+ * with the driver's shadow cache updated on success. Writes to
+ * EDL7141_REG_OTP_PROG are always rejected with -EPERM.
  */
 int edl7141_write_reg(const struct device *dev, uint8_t addr, uint16_t val);
 

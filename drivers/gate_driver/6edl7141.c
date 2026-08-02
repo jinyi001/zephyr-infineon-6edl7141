@@ -103,6 +103,42 @@ static uint16_t edl7141_reg_write_mask(uint8_t addr)
 	}
 }
 
+static uint16_t edl7141_reg_readback_mask(uint8_t addr)
+{
+	switch (addr) {
+	case EDL7141_REG_SUPPLY_CFG:
+		return EDL7141_SUPPLY_CFG_READBACK_Msk;
+	case EDL7141_REG_ADC_CFG:
+		return EDL7141_ADC_CFG_READBACK_Msk;
+	case EDL7141_REG_PWM_CFG:
+		return EDL7141_PWM_CFG_READBACK_Msk;
+	case EDL7141_REG_SENSOR_CFG:
+		return EDL7141_SENSOR_CFG_READBACK_Msk;
+	case EDL7141_REG_WD_CFG:
+		return EDL7141_WD_CFG_READBACK_Msk;
+	case EDL7141_REG_WD_CFG2:
+		return EDL7141_WD_CFG2_READBACK_Msk;
+	case EDL7141_REG_IDRIVE_CFG:
+		return EDL7141_IDRIVE_CFG_READBACK_Msk;
+	case EDL7141_REG_IDRIVE_PRE_CFG:
+		return EDL7141_IDRIVE_PRE_CFG_READBACK_Msk;
+	case EDL7141_REG_TDRIVE_SRC_CFG:
+		return EDL7141_TDRIVE_SRC_CFG_READBACK_Msk;
+	case EDL7141_REG_TDRIVE_SINK_CFG:
+		return EDL7141_TDRIVE_SINK_CFG_READBACK_Msk;
+	case EDL7141_REG_DT_CFG:
+		return EDL7141_DT_CFG_READBACK_Msk;
+	case EDL7141_REG_CP_CFG:
+		return EDL7141_CP_CFG_READBACK_Msk;
+	case EDL7141_REG_CSAMP_CFG:
+		return EDL7141_CSAMP_CFG_READBACK_Msk;
+	case EDL7141_REG_CSAMP_CFG2:
+		return EDL7141_CSAMP_CFG2_READBACK_Msk;
+	default:
+		return 0U;
+	}
+}
+
 static int edl7141_validate_reg_value(uint8_t addr, uint16_t value)
 {
 	uint16_t write_mask = edl7141_reg_write_mask(addr);
@@ -619,20 +655,41 @@ int edl7141_read_reg(const struct device *dev, uint8_t addr, uint16_t *val)
 int edl7141_write_reg(const struct device *dev, uint8_t addr, uint16_t val)
 {
 	struct edl7141_drv_data *data = dev->data;
+	uint16_t readback_mask;
+	uint16_t readback;
 	int ret;
 
 	if (addr == EDL7141_REG_OTP_PROG) {
 		return data->enabled ? edl7141_fail_safe(dev, -EPERM) : -EPERM;
 	}
 
-	if (data->enabled) {
-		return edl7141_fail_safe(dev, -EBUSY);
+	ret = edl7141_require_config_context(dev);
+	if (ret < 0) {
+		return ret;
 	}
 
 	ret = edl7141_spi_write(dev, addr, val);
 	if (ret < 0) {
 		return edl7141_fail_safe(dev, ret);
 	}
+
+	readback_mask = edl7141_reg_readback_mask(addr);
+	if (readback_mask == 0U) {
+		return 0;
+	}
+
+	ret = edl7141_spi_read(dev, addr, &readback);
+	if (ret < 0) {
+		return edl7141_fail_safe(dev, ret);
+	}
+
+	if ((readback & readback_mask) != (val & readback_mask)) {
+		LOG_ERR("raw write read-back mismatch: reg 0x%02x wrote 0x%04x, read 0x%04x",
+			addr, val, readback);
+		return edl7141_fail_safe(dev, -EIO);
+	}
+
+	data->shadow[addr] = readback;
 
 	return 0;
 }
@@ -1030,6 +1087,70 @@ int edl7141_apply_dt_config(const struct device *dev)
 	}
 
 	data->configured = true;
+	return 0;
+}
+
+int edl7141_read_config(const struct device *dev, struct edl7141_cfg *cfg)
+{
+	struct edl7141_drv_data *data = dev->data;
+	int ret;
+
+	if (cfg == NULL) {
+		return -EINVAL;
+	}
+
+	const struct {
+		uint8_t addr;
+		uint16_t *value;
+		uint16_t readback_mask;
+	} config_reads[] = {
+		{ EDL7141_REG_SUPPLY_CFG, &cfg->supply_cfg,
+		  EDL7141_SUPPLY_CFG_READBACK_Msk },
+		{ EDL7141_REG_ADC_CFG, &cfg->adc_cfg,
+		  EDL7141_ADC_CFG_READBACK_Msk },
+		{ EDL7141_REG_PWM_CFG, &cfg->pwm_cfg,
+		  EDL7141_PWM_CFG_READBACK_Msk },
+		{ EDL7141_REG_SENSOR_CFG, &cfg->sensor_cfg,
+		  EDL7141_SENSOR_CFG_READBACK_Msk },
+		{ EDL7141_REG_WD_CFG, &cfg->wd_cfg,
+		  EDL7141_WD_CFG_READBACK_Msk },
+		{ EDL7141_REG_WD_CFG2, &cfg->wd_cfg2,
+		  EDL7141_WD_CFG2_READBACK_Msk },
+		{ EDL7141_REG_IDRIVE_CFG, &cfg->idrive_cfg,
+		  EDL7141_IDRIVE_CFG_READBACK_Msk },
+		{ EDL7141_REG_IDRIVE_PRE_CFG, &cfg->idrive_pre_cfg,
+		  EDL7141_IDRIVE_PRE_CFG_READBACK_Msk },
+		{ EDL7141_REG_TDRIVE_SRC_CFG, &cfg->tdrive_src_cfg,
+		  EDL7141_TDRIVE_SRC_CFG_READBACK_Msk },
+		{ EDL7141_REG_TDRIVE_SINK_CFG, &cfg->tdrive_sink_cfg,
+		  EDL7141_TDRIVE_SINK_CFG_READBACK_Msk },
+		{ EDL7141_REG_DT_CFG, &cfg->dt_cfg,
+		  EDL7141_DT_CFG_READBACK_Msk },
+		{ EDL7141_REG_CP_CFG, &cfg->cp_cfg,
+		  EDL7141_CP_CFG_READBACK_Msk },
+		{ EDL7141_REG_CSAMP_CFG, &cfg->csamp_cfg,
+		  EDL7141_CSAMP_CFG_READBACK_Msk },
+		{ EDL7141_REG_CSAMP_CFG2, &cfg->csamp_cfg2,
+		  EDL7141_CSAMP_CFG2_READBACK_Msk },
+	};
+
+	ret = edl7141_require_config_context(dev);
+	if (ret < 0) {
+		return ret;
+	}
+
+	for (size_t i = 0; i < ARRAY_SIZE(config_reads); i++) {
+		uint16_t readback;
+
+		ret = edl7141_spi_read(dev, config_reads[i].addr, &readback);
+		if (ret < 0) {
+			return edl7141_fail_safe(dev, ret);
+		}
+
+		*config_reads[i].value = readback & config_reads[i].readback_mask;
+		data->shadow[config_reads[i].addr] = readback;
+	}
+
 	return 0;
 }
 

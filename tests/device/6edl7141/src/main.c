@@ -242,6 +242,7 @@ ZTEST(edl7141, test_safe_lifecycle)
 	unsigned int transfers_before;
 	uint16_t csamp_shadow;
 	struct edl7141_cfg invalid_cfg;
+	struct edl7141_cfg config_snapshot;
 
 	zassert_true(device_is_ready(dut), "6EDL7141 device is not ready");
 
@@ -266,6 +267,21 @@ ZTEST(edl7141, test_safe_lifecycle)
 		      "enable must require explicit probe and configure");
 	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
 		      "failed precondition enable left EN_DRV high");
+
+	/* Dynamic configuration APIs require probe before touching the SPI bus. */
+	transfers_before = edl7141_test_emul_transfer_count();
+	ret = edl7141_read_config(dut, &config_snapshot);
+	zassert_equal(ret, -EACCES,
+		      "configuration snapshot was allowed before probe");
+	zassert_equal(edl7141_test_emul_transfer_count(), transfers_before,
+		      "pre-probe configuration snapshot touched SPI");
+
+	transfers_before = edl7141_test_emul_transfer_count();
+	ret = edl7141_write_reg(dut, EDL7141_REG_CSAMP_CFG, 0x0028U);
+	zassert_equal(ret, -EACCES,
+		      "raw configuration write was allowed before probe");
+	zassert_equal(edl7141_test_emul_transfer_count(), transfers_before,
+		      "pre-probe raw configuration write touched SPI");
 
 	/* A valid probe checks DEVICE_ID and FAULT_ST and remains disabled. */
 	reset_for_api_test();
@@ -510,6 +526,50 @@ ZTEST(edl7141, test_safe_lifecycle)
 	zassert_equal(edl7141_shadow_read(dut, EDL7141_REG_ADC_CFG),
 		      test_cfg.adc_cfg & EDL7141_ADC_CFG_READBACK_Msk,
 		      "ADC_CFG shadow did not ignore write-only bits");
+
+	/* A dynamic caller can snapshot the effective volatile profile, including
+	 * readback masking, before making a runtime change or restoring it. */
+	config_snapshot = (struct edl7141_cfg){ 0 };
+	ret = edl7141_read_config(dut, &config_snapshot);
+	zassert_ok(ret, "dynamic configuration snapshot failed");
+	zassert_equal(config_snapshot.supply_cfg,
+		      test_cfg.supply_cfg & EDL7141_SUPPLY_CFG_READBACK_Msk);
+	zassert_equal(config_snapshot.adc_cfg,
+		      test_cfg.adc_cfg & EDL7141_ADC_CFG_READBACK_Msk);
+	zassert_equal(config_snapshot.pwm_cfg,
+		      test_cfg.pwm_cfg & EDL7141_PWM_CFG_READBACK_Msk);
+	zassert_equal(config_snapshot.sensor_cfg,
+		      test_cfg.sensor_cfg & EDL7141_SENSOR_CFG_READBACK_Msk);
+	zassert_equal(config_snapshot.wd_cfg,
+		      test_cfg.wd_cfg & EDL7141_WD_CFG_READBACK_Msk);
+	zassert_equal(config_snapshot.wd_cfg2,
+		      test_cfg.wd_cfg2 & EDL7141_WD_CFG2_READBACK_Msk);
+	zassert_equal(config_snapshot.idrive_cfg,
+		      test_cfg.idrive_cfg & EDL7141_IDRIVE_CFG_READBACK_Msk);
+	zassert_equal(config_snapshot.idrive_pre_cfg,
+		      test_cfg.idrive_pre_cfg & EDL7141_IDRIVE_PRE_CFG_READBACK_Msk);
+	zassert_equal(config_snapshot.tdrive_src_cfg,
+		      test_cfg.tdrive_src_cfg & EDL7141_TDRIVE_SRC_CFG_READBACK_Msk);
+	zassert_equal(config_snapshot.tdrive_sink_cfg,
+		      test_cfg.tdrive_sink_cfg & EDL7141_TDRIVE_SINK_CFG_READBACK_Msk);
+	zassert_equal(config_snapshot.dt_cfg,
+		      test_cfg.dt_cfg & EDL7141_DT_CFG_READBACK_Msk);
+	zassert_equal(config_snapshot.cp_cfg,
+		      test_cfg.cp_cfg & EDL7141_CP_CFG_READBACK_Msk);
+	zassert_equal(config_snapshot.csamp_cfg,
+		      test_cfg.csamp_cfg & EDL7141_CSAMP_CFG_READBACK_Msk);
+	zassert_equal(config_snapshot.csamp_cfg2,
+		      test_cfg.csamp_cfg2 & EDL7141_CSAMP_CFG2_READBACK_Msk);
+
+	reset_for_api_test();
+	zassert_ok(edl7141_probe(dut),
+		   "probe before raw read-back mismatch test failed");
+	edl7141_test_emul_set_readback_mismatch(EDL7141_REG_CSAMP_CFG, true);
+	ret = edl7141_write_reg(dut, EDL7141_REG_CSAMP_CFG, 0x0028U);
+	zassert_equal(ret, -EIO,
+		      "raw configuration read-back mismatch was accepted");
+	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
+		      "raw configuration mismatch left EN_DRV high");
 
 	/* Reserved bits and device-invalid field codes are rejected before SPI. */
 	invalid_cfg = test_cfg;
