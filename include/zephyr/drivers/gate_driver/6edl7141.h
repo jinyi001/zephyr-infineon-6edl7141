@@ -362,6 +362,17 @@ int edl7141_configure_current_sense(
 		const struct edl7141_current_sense_cfg *cfg);
 
 /**
+ * @brief Preset or clear the current-sense DC-calibration request.
+ *
+ * This changes only CSAMP_CFG.CS_EN_DCCAL and never asserts EN_DRV. The
+ * operation is valid only after probe, from thread context, and while EN_DRV
+ * is low. The caller must preset the bit before entering ACTIVE and clear it
+ * after returning to STANDBY; the driver does not perform either state
+ * transition. OTP is never touched.
+ */
+int edl7141_set_current_sense_dccal(const struct device *dev, bool enabled);
+
+/**
  * @brief Configure the general-purpose watchdog.
  *
  * Timeout must be 100..102400 us in 100 us steps. With STATUS_READ input,

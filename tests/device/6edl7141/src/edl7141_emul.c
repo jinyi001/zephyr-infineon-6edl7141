@@ -17,6 +17,7 @@ struct edl7141_test_emul_data {
 	uint16_t regs[EDL7141_REG_TABLE_SIZE];
 	int fail_next;
 	uint8_t mismatch_addr;
+	uint16_t mismatch_mask;
 	bool mismatch_enabled;
 	unsigned int transfer_count;
 	unsigned int read_count;
@@ -144,7 +145,7 @@ static int edl7141_test_spi_io(const struct emul *target,
 	} else {
 		value = data->regs[addr] & edl7141_test_readback_mask(addr);
 		if (data->mismatch_enabled && addr == data->mismatch_addr) {
-			value ^= 0x0001U;
+			value ^= data->mismatch_mask;
 		}
 		rx[1] = value >> 8;
 		rx[2] = value & 0xFFU;
@@ -179,6 +180,7 @@ void edl7141_test_emul_reset(void)
 		EDL7141_DEVICE_ID_EXPECTED;
 	edl7141_emul_data.regs[EDL7141_REG_SUPPLY_ST] =
 		EDL7141_SUPPLY_ST_VCCLS_READY | EDL7141_SUPPLY_ST_VCCHS_READY;
+	edl7141_emul_data.mismatch_mask = 0x0001U;
 }
 
 void edl7141_test_emul_set_device_id(uint16_t value)
@@ -205,6 +207,11 @@ void edl7141_test_emul_set_readback_mismatch(uint8_t addr, bool enabled)
 {
 	edl7141_emul_data.mismatch_addr = addr;
 	edl7141_emul_data.mismatch_enabled = enabled;
+}
+
+void edl7141_test_emul_set_readback_mismatch_mask(uint16_t mask)
+{
+	edl7141_emul_data.mismatch_mask = mask;
 }
 
 unsigned int edl7141_test_emul_transfer_count(void)

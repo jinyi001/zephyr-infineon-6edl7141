@@ -389,6 +389,34 @@ ZTEST(edl7141, test_safe_lifecycle)
 	zassert_equal(edl7141_test_emul_transfer_count(), transfers_before,
 		      "invalid OCP policy touched SPI");
 
+	/* DCCAL is only a disabled-state request. The API does not transition
+	 * ACTIVE or touch OTP; the caller owns those lifecycle steps. */
+	reset_for_api_test();
+	zassert_ok(edl7141_probe(dut), "probe before DCCAL test failed");
+	ret = edl7141_set_current_sense_dccal(dut, true);
+	zassert_ok(ret, "DCCAL enable request failed");
+	zassert_true((edl7141_shadow_read(dut, EDL7141_REG_CSAMP_CFG) &
+		      EDL7141_CSAMP_CFG_CS_EN_DCCAL_Msk) != 0U,
+		      "DCCAL enable bit was not read back");
+	ret = edl7141_set_current_sense_dccal(dut, false);
+	zassert_ok(ret, "DCCAL disable request failed");
+	zassert_equal(edl7141_shadow_read(dut, EDL7141_REG_CSAMP_CFG) &
+		      EDL7141_CSAMP_CFG_CS_EN_DCCAL_Msk, 0U,
+		      "DCCAL disable bit was not read back");
+
+	reset_for_api_test();
+	zassert_ok(edl7141_probe(dut),
+		   "probe before DCCAL read-back mismatch test failed");
+	edl7141_test_emul_set_readback_mismatch_mask(
+		EDL7141_CSAMP_CFG_CS_EN_DCCAL_Msk);
+	edl7141_test_emul_set_readback_mismatch(EDL7141_REG_CSAMP_CFG, true);
+	ret = edl7141_set_current_sense_dccal(dut, true);
+	zassert_equal(ret, -EIO,
+		      "DCCAL read-back mismatch was accepted");
+	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
+		      "DCCAL mismatch left EN_DRV high");
+
+	transfers_before = edl7141_test_emul_transfer_count();
 	struct edl7141_watchdog_cfg invalid_watchdog = test_watchdog;
 	invalid_watchdog.timeout_us = 150U;
 	ret = edl7141_configure_watchdog(dut, &invalid_watchdog);

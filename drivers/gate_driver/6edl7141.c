@@ -986,6 +986,14 @@ int edl7141_configure_current_sense(
 		FIELD_PREP(EDL7141_SENSOR_CFG_CS_TMODE_Msk, cfg->timing_mode));
 }
 
+int edl7141_set_current_sense_dccal(const struct device *dev, bool enabled)
+{
+	return edl7141_update_reg_fields(
+		dev, EDL7141_REG_CSAMP_CFG,
+		EDL7141_CSAMP_CFG_CS_EN_DCCAL_Msk,
+		enabled ? EDL7141_CSAMP_CFG_CS_EN_DCCAL_Msk : 0U);
+}
+
 int edl7141_configure_watchdog(
 		const struct device *dev, const struct edl7141_watchdog_cfg *cfg)
 {
