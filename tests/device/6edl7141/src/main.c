@@ -250,10 +250,14 @@ ZTEST(edl7141, test_safe_lifecycle)
 	 * EN_DRV inactive. Full probe/configure/enable remains explicit. */
 	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
 		      "automatic init enabled EN_DRV");
-	zassert_equal(edl7141_test_emul_transfer_count(), 3,
-		      "automatic init did not read/write/read SUPPLY_CFG");
-	zassert_equal(edl7141_test_emul_read_count(), 2,
-		      "automatic init did not read SUPPLY_CFG before and after the write");
+	zassert_equal(edl7141_test_emul_transfer_count(), 4,
+		      "automatic init did not read DEVICE_ID then read/write/read SUPPLY_CFG");
+	zassert_equal(edl7141_test_emul_read_count(), 3,
+		      "automatic init did not read DEVICE_ID and SUPPLY_CFG before and "
+		      "after the write");
+	zassert_equal(edl7141_shadow_read(dut, EDL7141_REG_DEVICE_ID),
+		      EDL7141_DEVICE_ID_EXPECTED,
+		      "automatic init did not validate the SPI link via DEVICE_ID");
 	zassert_equal(edl7141_test_emul_write_count(), 1,
 		      "automatic init wrote an unexpected number of registers");
 	zassert_equal(edl7141_shadow_read(dut, EDL7141_REG_SUPPLY_CFG) &
@@ -772,6 +776,67 @@ ZTEST(edl7141, test_safe_lifecycle)
 		      "OTP_PROG rejection still touched SPI");
 	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
 		      "OTP_PROG rejection left EN_DRV high");
+}
+
+ZTEST(edl7141, test_zz_check_bus_rejects_a_dead_spi_link)
+{
+	/* A stuck-low SDO line reads every register as 0x0000 while the SPI
+	 * transfer itself still returns success. Board V3.1 produced exactly that
+	 * on 2026-08-29 and the driver hung in device init instead of reporting
+	 * it, so the link must be validated against a register with a fixed
+	 * non-zero reset value.
+	 */
+	reset_for_api_test();
+	edl7141_test_emul_set_device_id(0x0000U);
+	zassert_equal(edl7141_check_bus(dut), -ENODEV,
+		      "all-zero DEVICE_ID was accepted as a live device");
+	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
+		      "rejected SPI link left EN_DRV high");
+
+	/* A stuck-high line is the same class of failure. */
+	reset_for_api_test();
+	edl7141_test_emul_set_device_id(0xFFFFU);
+	zassert_equal(edl7141_check_bus(dut), -ENODEV,
+		      "all-one DEVICE_ID was accepted as a live device");
+	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
+		      "rejected SPI link left EN_DRV high");
+
+	/* probe() gates on the same check. */
+	reset_for_api_test();
+	edl7141_test_emul_set_device_id(0x0000U);
+	zassert_equal(edl7141_probe(dut), -ENODEV,
+		      "probe accepted a dead SPI link");
+	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
+		      "rejected probe left EN_DRV high");
+
+	reset_for_api_test();
+	zassert_ok(edl7141_check_bus(dut),
+		   "the datasheet DEVICE_ID 0x0006 was rejected");
+	zassert_equal(edl7141_shadow_read(dut, EDL7141_REG_DEVICE_ID),
+		      EDL7141_DEVICE_ID_EXPECTED,
+		      "check_bus did not update the DEVICE_ID shadow");
+}
+
+ZTEST(edl7141, test_zz_buck_frequency_verifies_whole_supply_cfg)
+{
+	/* edl7141_buck_set_frequency() is a read-modify-write. A link that
+	 * returns wrong data makes it write that wrong data back into the
+	 * writable neighbours of BK_FREQ - PVCC_SETPT, CS_REF_CFG,
+	 * DVDD_OCP_CFG, CP_PRE_CHARGE_EN - which silently reconfigures the gate
+	 * driver. The emulator flips bit 0 (PVCC_SETPT) on read-back, outside
+	 * BK_FREQ, so a BK_FREQ-only check cannot see it.
+	 */
+	reset_for_api_test();
+	edl7141_test_emul_set_readback_mismatch(EDL7141_REG_SUPPLY_CFG, true);
+	zassert_equal(edl7141_buck_set_frequency(dut, EDL7141_BK_FREQ_1M), -EIO,
+		      "SUPPLY_CFG corruption outside BK_FREQ was not detected");
+	zassert_equal(gpio_emul_output_get_dt(&en_gpio), 0,
+		      "SUPPLY_CFG read-back mismatch left EN_DRV high");
+
+	reset_for_api_test();
+	edl7141_test_emul_set_readback_mismatch(EDL7141_REG_SUPPLY_CFG, false);
+	zassert_ok(edl7141_buck_set_frequency(dut, EDL7141_BK_FREQ_1M),
+		   "a clean SUPPLY_CFG read-back was rejected");
 }
 
 ZTEST_SUITE(edl7141, NULL, NULL, NULL, NULL, NULL);

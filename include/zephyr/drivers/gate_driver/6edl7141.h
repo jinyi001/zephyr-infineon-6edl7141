@@ -236,6 +236,24 @@ typedef void (*edl7141_fault_cb_t)(const struct device *dev,
 int edl7141_probe(const struct device *dev);
 
 /**
+ * @brief Validate that the SPI link to the device actually carries data.
+ *
+ * Reads DEVICE_ID and rejects anything other than the fixed reset value
+ * (0x0006). A broken SDO line reads every register as 0x0000 while the SPI
+ * transfer itself still completes successfully, so a transfer return code is
+ * not on its own evidence that the device answered.
+ *
+ * Called by the driver during device initialisation, before any
+ * read-modify-write, and again at the start of edl7141_probe().
+ *
+ * @param dev Device handle (obtained via DEVICE_DT_GET).
+ * @return 0 on success, -ENODEV when DEVICE_ID does not match, or the
+ *         transfer error. EN_DRV is left low on every failure.
+ */
+int edl7141_check_bus(const struct device *dev);
+
+
+/**
  * @brief Write and verify the volatile 6EDL7141 configuration.
  *
  * A successful edl7141_probe() is required first. EN_DRV must be low; the

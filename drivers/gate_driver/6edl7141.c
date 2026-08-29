@@ -731,9 +731,15 @@ int edl7141_buck_set_frequency(const struct device *dev, uint8_t frequency)
 		return edl7141_fail_safe(dev, ret);
 	}
 
-	if ((readback & EDL7141_SUPPLY_CFG_BK_FREQ_Msk) != requested_bit) {
-		LOG_ERR("buck frequency read-back mismatch: requested %u, SUPPLY_CFG=0x%04x",
-			frequency, readback);
+	/* Verify every bit, not only BK_FREQ. This is a read-modify-write, so a
+	 * link that returns wrong data makes the driver write wrong data back
+	 * into the writable neighbours (PVCC_SETPT, CS_REF_CFG, DVDD_OCP_CFG,
+	 * CP_PRE_CHARGE_EN). A BK_FREQ-only check cannot see that.
+	 */
+	if ((readback & EDL7141_SUPPLY_CFG_READBACK_Msk) !=
+	    (supply_cfg & EDL7141_SUPPLY_CFG_READBACK_Msk)) {
+		LOG_ERR("SUPPLY_CFG read-back mismatch: requested buck frequency %u, "
+			"wrote 0x%04x, read 0x%04x", frequency, supply_cfg, readback);
 		return edl7141_fail_safe(dev, -EIO);
 	}
 
@@ -1411,10 +1417,36 @@ void edl7141_fault_cb_register(const struct device *dev,
 	data->fault_cb_data = user_data;
 }
 
-int edl7141_probe(const struct device *dev)
+int edl7141_check_bus(const struct device *dev)
 {
 	struct edl7141_drv_data *data = dev->data;
 	uint16_t device_id;
+	int ret;
+
+	ret = edl7141_spi_read(dev, EDL7141_REG_DEVICE_ID, &device_id);
+	if (ret < 0) {
+		LOG_ERR("DEVICE_ID read failed: %d", ret);
+		return edl7141_fail_safe(dev, ret);
+	}
+	data->shadow[EDL7141_REG_DEVICE_ID] = device_id;
+
+	/* DEVICE_ID is read-only with a fixed reset value, so it doubles as the
+	 * link check: an all-zero or all-one response is what a stuck-low or
+	 * stuck-high SDO line produces, and the SPI transfer itself still
+	 * reports success in that case.
+	 */
+	if (device_id != EDL7141_DEVICE_ID_EXPECTED) {
+		LOG_ERR("unexpected DEVICE_ID=0x%04x (expected 0x%04x)",
+			device_id, EDL7141_DEVICE_ID_EXPECTED);
+		return edl7141_fail_safe(dev, -ENODEV);
+	}
+
+	return 0;
+}
+
+int edl7141_probe(const struct device *dev)
+{
+	struct edl7141_drv_data *data = dev->data;
 	uint16_t fault_st;
 	int ret;
 
@@ -1428,17 +1460,9 @@ int edl7141_probe(const struct device *dev)
 		return ret;
 	}
 
-	ret = edl7141_spi_read(dev, EDL7141_REG_DEVICE_ID, &device_id);
+	ret = edl7141_check_bus(dev);
 	if (ret < 0) {
-		LOG_ERR("DEVICE_ID read failed: %d", ret);
-		return edl7141_fail_safe(dev, ret);
-	}
-	data->shadow[EDL7141_REG_DEVICE_ID] = device_id;
-
-	if (device_id != EDL7141_DEVICE_ID_EXPECTED) {
-		LOG_ERR("unexpected DEVICE_ID=0x%04x (expected 0x%04x)",
-			device_id, EDL7141_DEVICE_ID_EXPECTED);
-		return edl7141_fail_safe(dev, -ENODEV);
+		return ret;
 	}
 
 	ret = edl7141_spi_read(dev, EDL7141_REG_FAULT_ST, &fault_st);
@@ -1704,6 +1728,16 @@ static int edl7141_device_init(const struct device *dev)
 	ret = edl7141_set_enabled(dev, false);
 	if (ret < 0) {
 		LOG_ERR("EN_DRV GPIO set low failed: %d", ret);
+		return ret;
+	}
+
+	/* Validate the SPI link before the first read-modify-write. Without this
+	 * a dead SDO line reads every register as 0x0000, edl7141_spi_read()
+	 * still reports success, and the driver silently writes that zero back.
+	 */
+	ret = edl7141_check_bus(dev);
+	if (ret < 0) {
+		LOG_ERR("SPI link check failed: %d", ret);
 		return ret;
 	}
 
